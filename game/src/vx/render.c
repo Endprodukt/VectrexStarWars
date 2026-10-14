@@ -128,6 +128,10 @@ static int bright_of(unsigned zz, unsigned lum)
 /* ── ein Strich ──────────────────────────────────────────────────────────── */
 static int s_hud;                   /* der laufende Strich gehoert zu einer Anzeige */
 static int s_dim = 256;             /* Helligkeit des laufenden Stuecks in 1/256 (Ausblenden) */
+/* Das Logo zeichnet seine Vorderseite hell und die Tiefenkanten dunkler (ZZ je Vektor): 243
+ * Wechsel der Helligkeit in einem Bild, und jeder Wechsel trennt die Kette (gemessen
+ * 2026-10-14: 191 statt 97 Spruenge, 40000 Zyklen). Mit ATTRACT SHORT alles in einer Helligkeit. */
+static int s_zz_flat;
 
 /* Cohen-Sutherland auf das Bild des Automaten, ganzzahlig. 0: nichts sichtbar. */
 static int outcode(int32_t x, int32_t y)
@@ -223,11 +227,12 @@ uint32_t vx_rc_misses;      /* Routinen, fuer die kein Platz mehr war (muss 0 bl
 
 typedef struct seg { int16_t x0, y0, x1, y1; uint8_t zz, used; } seg;
 
-/* Die Routine roh lesen: nur VCTR, SVEC und RTSL erlaubt. 0: nicht umsortierbar. */
+/* Die Routine roh lesen: nur VCTR, SVEC, Spruenge und Unterprogramme im Vektor-ROM (Komma und
+ * Apostroph teilen sich ihr Haekchen per JSRL), Ende mit dem letzten RTSL. 0: so nicht. */
 static int rc_read(unsigned addr, seg *sg, int *nseg, int *endx, int *endy)
 {
     int x = 0, y = 0, n = 0;
-    unsigned pc = addr;
+    unsigned pc = addr, stack[4], sp = 0;
     for (int k = 0; k < 256; k++) {
         if (pc < 0x3000u || pc + 1u >= 0x4000u) return 0;
         unsigned w = ((unsigned)s_rom->vrom[pc - 0x3000] << 8) | s_rom->vrom[pc - 0x2fff];
@@ -248,13 +253,19 @@ static int rc_read(unsigned addr, seg *sg, int *nseg, int *endx, int *endy)
             dx = sext5(w) * 2;
             zz = (w >> 5) & 7;
             break;
-        case 6:             /* RTSL: fertig */
+        case 5:             /* JSRL */
+            if (sp >= 4) return 0;
+            stack[sp++] = pc;
+            pc = (w & 0x1fff) << 1;
+            continue;
+        case 6:             /* RTSL: zurueck, oder fertig */
+            if (sp) { pc = stack[--sp]; continue; }
             *nseg = n; *endx = x; *endy = y;
             return 1;
         case 7:             /* JMPL im Vektor-ROM: die Schrift teilt sich Enden so (z. B. 0 springt in O) */
             pc = (w & 0x1fff) << 1;
             continue;
-        default:            /* Farbe, Skala, Unterprogramme: so nicht */
+        default:            /* Farbe, Skala, HALT, CNTR: so nicht */
             return 0;
         }
         if (zz && (dx || dy)) {
@@ -521,6 +532,7 @@ static int tag_hidden(unsigned tag, int *hud)
     unsigned sec = SW_TAG_SECTION(tag), key = tag & 0x3ff;
     *hud = sec == SW_TAG_SCORE || sec == SW_TAG_COIN;
     s_dim = 256;
+    s_zz_flat = s_short && sec == SW_TAG_BANNER;
     /* Muenzen gibt es nicht, das Spiel laeuft immer als Free Play (main.c): alles ueber
      * Muenzen und Credits faellt immer weg, auch im Profil ARCADE (Vorgabe des Besitzers
      * 2026-10-14). VWCOIN: INSERT COINS (INS), der Preis (FRE..FRE+3), die Credits (CRD,
@@ -539,6 +551,7 @@ static int tag_hidden(unsigned tag, int *hud)
         if (phase_ins() && sec == SW_TAG_MESS && (key == SW_MS_FLI || key == SW_MS_STR)) return 1;
         /* die Schildzahl in Punkt 1 ("FOR 6 COLLISIONS") ist eine Meldung fuer sich (FLZ + 1) */
         if (phase_ins() && sec == SW_TAG_MESS && key == SW_MS_FLZ + 1 && ins_first_shown() > INS_ITEM[0]) return 1;
+        if (sec == SW_TAG_SPMESS) return 1;         /* der Lauftext kommt aus crawl_draw */
         if (phase_banner() && s_crawl_seen) {
             if (sec == SW_TAG_STAR) return 1;
             if (sec == SW_TAG_BANNER) {
@@ -568,6 +581,111 @@ static int tag_hidden(unsigned tag, int *hud)
         return vx_set.shield == VX_SHIELD_NUMBER && key == 3;
     default:
         return 0;
+    }
+}
+
+/* ── Der Lauftext, neu gezeichnet (ATTRACT TEXT = SHORT; Wunsch des Besitzers 2026-10-14:
+ * "komplett neu und sauber bauen ... ohne dass es ueberlaedt") ──────────────────────
+ *
+ * Am Automaten (spmon/spmess/VWSPMS in sw/game/mess.c) erscheinen die acht Zeilen
+ * (Meldungen SPMS1..SPMSZ-1) nacheinander unten, wandern in die Tiefe, stehen dann rund
+ * 6 s alle acht zugleich (~700 Striche: weit ueber jedem Budget) und fliegen zuletzt zum
+ * Fluchtpunkt; die nahen Zeilen ragen dabei weit ueber den Rand.
+ *
+ * Hier laufen dieselben acht Zeilen gleichmaessig von unten nach oben durch ein
+ * perspektivisches Fenster, wie im Film: immer nur gut drei zugleich (CRAWL_WIN Abstaende),
+ * unten weich eingeblendet, oben kleiner werdend und weich ausgeblendet, alle in derselben
+ * Schriftgroesse (passend fuer die laengste Zeile), keine breiter als der Schirm.
+ * Die Zeit kommt aus dem Spiel: BN_CNT zaehlt die Runden des Banners bis 200h (dann folgt
+ * die Anleitung), die erste Zeile startet beim ersten Alarm (TSPMAL). Zwischen zwei Runden
+ * wird mit der Bildrate weitergezaehlt (20,5 Runden je Sekunde), so laeuft der Text in 50 Hz
+ * und endet mit der Phase. Die Zeilen des Spiels selbst (SW_TAG_SPMESS) werden nicht
+ * gezeichnet. */
+#define CRAWL_N      8              /* Zeilen: SPMS1 .. SPMSZ - 1 */
+#define CRAWL_WIN    300            /* Hoehe des Fensters in 1/100 Zeilenabstaenden */
+#define CRAWL_FIT    232            /* die laengste Zeile fuellt 232/256 der Bildbreite */
+#define CRAWL_Y_BOT  (-128 * 256)   /* unten im Fenster (x256) */
+#define CRAWL_Y_TOP  (70 * 256)     /* oben im Fenster */
+#define CRAWL_CHARS  40
+#define CRAWL_TMESS  0xE894         /* TCMES TMESS, Zeiger auf die Meldungstexte (wie SW_L_TMESS in sw/game/m6809.h) */
+#define CRAWL_RATE_Q8 5250          /* Runden des Banners je Sekunde * 256 (12 Interrupts zu 246,09 Hz: 20,51) */
+
+static unsigned glyph_word(char c);
+
+static uint16_t s_cr_last;          /* BN_CNT im vorigen Bild */
+static int32_t  s_cr_frac;          /* seitdem vergangen, in 1/256 Runde */
+
+/* Der Text einer Meldung (TMESS, Ende am gesetzten Bit 7, wie MESOUT). */
+static int crawl_text(const sw_machine *m, unsigned msg, char *txt)
+{
+    int len = 0;
+    uint16_t p = sw_rom16(m, (uint16_t)(CRAWL_TMESS + 2 * msg));
+    while (len < CRAWL_CHARS && p >= 0x6000) {
+        const uint8_t ch = (uint8_t)(sw_rom16(m, p) >> 8);
+        txt[len++] = (char)(ch & 0x7f);
+        p++;
+        if (ch & 0x80) break;
+    }
+    return len;
+}
+
+static void crawl_draw(const sw_machine *m)
+{
+    sw_machine *mm = (sw_machine *)m;
+    const uint16_t bn = RAM16(mm, SW_BN_CNT);
+    if (bn != s_cr_last) { s_cr_last = bn; s_cr_frac = 0; }
+    else {
+        s_cr_frac += CRAWL_RATE_Q8 / (vx_set.hz ? vx_set.hz : 50);
+        if (s_cr_frac > 255) s_cr_frac = 255;   /* nie ueber die naechste Runde hinaus */
+    }
+    const int32_t t = (int32_t)bn * 256 + s_cr_frac;
+    const int32_t t0 = (int32_t)sw_rom16(m, SW_TSPMAL) * 256;
+    const int32_t T = 0x200 * 256 - t0;
+    if (t < t0 || T <= 0) return;
+    /* Abstand zweier Zeilen so, dass die letzte das Fenster genau am Ende verlaesst */
+    const int32_t gap = (int32_t)((int64_t)T * 100 / ((CRAWL_N - 1) * 100 + CRAWL_WIN));
+    const int32_t win = gap * CRAWL_WIN / 100;
+    const int32_t u = t - t0;
+
+    /* eine Schriftgroesse fuer alle: die laengste Zeile fuellt CRAWL_FIT der Breite */
+    char txt[CRAWL_CHARS];
+    int longest = 1;
+    for (int i = 0; i < CRAWL_N; i++) { int l = crawl_text(m, SW_SPMS1 + i, txt); if (l > longest) longest = l; }
+    const int32_t s0 = (int32_t)(65280 * CRAWL_FIT / 256) / (longest * 24);   /* x256 je roher Einheit, ganz unten */
+
+    s_hud = 0;
+    s_dim = 256;
+    for (int i = 0; i < CRAWL_N; i++) {
+        const int32_t p = u - i * gap;
+        if (p < 0 || p > win) continue;
+        const int32_t q = (int32_t)((int64_t)p * 256 / win);                 /* 0 unten .. 256 oben */
+        /* Perspektive: Groesse 1 / (1 + 1,5 q), oben also 40 %; die Hoehe folgt derselben Kurve,
+         * so werden die Abstaende nach oben enger wie auf einer schraegen Flaeche */
+        const int32_t f = 65536 / (256 + 384 * q / 256);                     /* 256 .. 102 */
+        const int32_t fe = 65536 / (256 + 384);                              /* f oben */
+        const int32_t y = CRAWL_Y_BOT + (int32_t)((int64_t)(CRAWL_Y_TOP - CRAWL_Y_BOT) * (256 - f) / (256 - fe));
+        const int32_t sc = s0 * f / 256;
+        int fade = 256;
+        if (q < 24) fade = q * 256 / 24;                                     /* unten herein */
+        if (q > 150) fade = fade * (256 - q) / (256 - 150);                  /* oben hinaus */
+        const int br = bright_of(7, 0x80) * fade >> 8;
+        if (br < BR_MIN) continue;
+        const int len = crawl_text(m, SW_SPMS1 + i, txt);
+        int32_t x = -(len * 24 * sc) / 2;
+        for (int k = 0; k < len; k++) {
+            const unsigned w = glyph_word(txt[k]);
+            rc_entry *g = ((w >> 13) == 5) ? rc_get((w & 0x1fff) << 1) : 0;
+            if (g && g->ok) {
+                int32_t px = x, py = y;
+                for (unsigned it = 0; it < g->n; it++) {
+                    const rc_item *r = &s_rci[g->first + it];
+                    const int32_t nx = x + r->x * sc, ny = y + r->y * sc;
+                    if (r->zz) stroke(px, py, nx, ny, br);
+                    px = nx; py = ny;
+                }
+            }
+            x += 24 * sc;
+        }
     }
 }
 
@@ -654,11 +772,12 @@ void vx_render_frame(const sw_machine *m)
             continue;
         }
         int32_t nx = s.x + scaled(&s, dx), ny = s.y + scaled(&s, dy);
-        if (zz && !hidden) stroke(s.x, s.y, nx, ny, bright_of(zz, s.lum));
+        if (zz && !hidden) stroke(s.x, s.y, nx, ny, bright_of(s_zz_flat ? 7 : zz, s.lum));
         s.x = nx;
         s.y = ny;
     }
 done:
+    if (s_short && phase_banner()) crawl_draw(m);
     bt_finish();
     s_hiscore_seen = hisc;
     s_ins_max = phase_ins() ? ins_max : 0;
