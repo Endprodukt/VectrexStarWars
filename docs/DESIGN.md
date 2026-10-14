@@ -107,3 +107,25 @@ rechter Abzug (alle feuern). Free Play immer (Option COIN VALUE = 0 jedes Bild e
 Attract: Knopf 1 oeffnet (startet dort kein Spiel; 2-4 starten). Jederzeit: Knoepfe 3+4 eine halbe Sekunde.
 Seiten OPTIONS (Profil, PICTURE), GRAPHICS, CONTROLS, SCREEN (Kalibrierung mit Testbild), GAME (Optionen aus dem
 NOVRAM). Knopf 1 waehlen, Knopf 4 zurueck/speichern. Strahlkalibrierung der Konsole bleibt beim Kit (2+3 beim Start).
+
+## Zweiter Durchgang (2026-10-14, nach dem ersten Test)
+
+Vorgaben: Ton fehlt; VERTICAL ohne Strecken (Hoehe fuellt, quer beschnitten); Nase wie Fluegel optional; keine
+Highscore-Seiten im Wechsel, lieber Sterne weg; im ganzen Attract; das Logo zeigte nur "AR" (das Budget hatte
+Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
+
+- Budget laesst nur noch Sterne und Truemmer weg (bt_rank). Inhalt bleibt immer; eine volle Seite wird eben
+  langsamer.
+- Logo: 243 Helligkeitswechsel je Bild (ZZ je Vektor) kosteten 14000 Zyklen und trennten die Ketten; mit ATTRACT
+  SHORT in einer Helligkeit (40000 -> 26000 Zyklen, gleiche Striche).
+- Lauftext (crawl_draw): eigene Zeitachse aus BN_CNT, acht Zeilen gleichmaessig durch ein perspektivisches Fenster,
+  hoechstens gut drei sichtbar, Groesse 1/(1+1,5q), unten ein-, oben ausgeblendet, alle Zeilen gleich gross (die
+  laengste fuellt 232/256 der Breite). Der Automat liess alle acht 6 s lang zugleich stehen (~700 Striche).
+- **Rampen mit Luecken (v_directGapped) fuer Text gemessen und verworfen**: Waagrechte/senkrechte Segmente zu
+  Rampen mit Luecken zusammengefasst: 72k statt 44k Zyklen auf der Highscore-Seite; der Strahl muss die Luecken
+  durchfahren, und schon eine einzelne Luecken-Rampe kostet ~290 Zyklen gegen ~80 fuer einen normalen Strich.
+- VERTICAL: size 25333 x 19000 (Hoehe 19000 fuellt), VISIBLE WIDTH 16500, Anzeigen quer auf 62 %. Seiten: Abbildung
+  unverzerrt auf VISIBLE WIDTH verkleinert (s_fit in render.c); Flug: Phasen 1D..3A und DX1..DX3.
+- Ton: sw/sound (aus dem Pi-Port, ganzzahlig, ohne 6809), 32 kHz, je Interrupt 6144 Takte der Platine; POKEY mit
+  bitgepacktem 17-Bit-Zaehler, Resten statt 64-Bit-Modulo, stumme Kanaele in einem Schritt (am PC: Ton kostet
+  ~260 ms je 180 s Spiel). Pegel 3x MAME-Mischung.

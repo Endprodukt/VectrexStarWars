@@ -8,6 +8,7 @@ flackerfrei.
 
 ```
 Star Wars.um2          aus game/build_uvm2/sd/ (mingw32-make sd)
+Star Wars 300.um2      dasselbe mit 300 MHz Kerntakt (falls die 150-MHz-Fassung ruckelt)
 roms/starwars.zip      der eigene MAME-Satz (starwars1; auch starwars1.zip + starwars.zip oder starwar1.zip)
 ```
 
@@ -24,9 +25,11 @@ roms/starwars.zip      der eigene MAME-Satz (starwars1; auch starwars1.zip + sta
 | Knoepfe 2+3 beim Start | Strahlkalibrierung der Konsole (Kit) |
 | Knoepfe 1+4 zwei Sekunden | Diagnose-Anzeige des Kits |
 
-Profile: **ARCADE** (alles wie am Automaten, flackert), **BALANCED** (Standard: halbe Sterne, nur die Nase, Schild
-als Zahl, gekuerzter Attract, Budget-Limit), **SMOOTH** (noch weniger). Bildlage **VERTICAL** (Vectrex steht,
-Bild fuellt den Schirm) oder **HORIZONTAL** (gedreht, Vectrex auf der Seite), je mit eigener Kalibrierung unter
-SCREEN CALIBRATION.
+Ton: ueber die Audio-Buchse der UVMC2 (Kopfhoerer oder Verstaerker); im Menue unter GAME OPTIONS SOUND und VOLUME.
+
+Profile: **ARCADE** (alles wie am Automaten, flackert), **BALANCED** (Standard: halbe Sterne, Nase und Kanonen
+aus, Schild als Zahl, gekuerzter Attract, Budget-Limit), **SMOOTH** (noch weniger). Bildlage **VERTICAL**
+(Vectrex steht, Bild unverzerrt, die Hoehe fuellt den Schirm, links und rechts etwas weniger Sicht) oder
+**HORIZONTAL** (gedreht, Vectrex auf der Seite), je mit eigener Kalibrierung unter SCREEN CALIBRATION.
 
 Bauen, Messen, Stand: [CLAUDE.md](CLAUDE.md), [docs/RESUME.md](docs/RESUME.md), [docs/STATUS.md](docs/STATUS.md).

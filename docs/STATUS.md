@@ -1,61 +1,61 @@
 # Stand
 
-Stand: 2026-10-14. Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RESUME.md).
+Stand: 2026-10-14 (zweiter Durchgang nach erstem Test des Besitzers). Architektur und Messwerte:
+[DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RESUME.md).
 
-## Was laeuft (im Simulator und in der Kostenmessung; AN DER KONSOLE NOCH NICHT GESEHEN)
+## Was laeuft (im Simulator und in der Kostenmessung)
 
 - Das ganze Spiel aus dem C-Port: Attract, Start (Free Play), Wahl des Todessterns, Weltraum, Oberflaeche,
   Graben, Highscores, Optionen im NOVRAM. ROMs aus `roms/starwars.zip` (bzw. starwars1.zip/starwar1.zip) per CRC.
-- Eigener ganzzahliger AVG-Renderer mit Sparstufen nach Tags, Clipping, HUD-Lage und -Groesse, Drehung.
-- Profile ARCADE / BALANCED (Standard) / SMOOTH / CUSTOM; einzeln: Sterne, Nase und Kanonen, Schild als Zahl,
-  Attract kurz, Budget-Limit, Helligkeit, 50/60 Hz, Spieltempo (wie 6809 / Automat / 20 je s).
-- Bildlage VERTICAL / HORIZONTAL mit je eigener Kalibrierung (Groesse, Lage); Anzeigen getrennt skalier- und
-  verschiebbar; Testbild mit Rand, Kreis, Mittelkreuz und Musteranzeigen.
-- Knueppel selbstkalibrierend (Ruhelage, Reichweite, gespeichert), Y umkehrbar, Empfindlichkeit, neu lernen.
-- Menue: Knopf 1 im Attract, Knoepfe 3+4 jederzeit.
-- Immer Free Play; Muenz- und Credit-Anzeigen sind immer ausgeblendet.
-- Attract gekuerzt (SHORT): Highscores nur Titel + Tabelle (1-5 / 6-10 im Wechsel), Banner ohne Score/Wave,
-  Logo blendet beim Lauftext aus, Sterne dahinter weg, Anleitung Punkt fuer Punkt.
-- Einstellungen `config/STARWARS.CFG`, NOVRAM `config/STARWARS.NV` (geschrieben nur im Attract).
-- Diagnose im Kit-HUD (Knoepfe 1+4 zwei Sekunden): S Striche, B weggelassene Tags, L volle Liste, P Phase.
-- Image 455 KB von rund 500 KB; Kommandoliste 20480 Befehle.
+- **Ton**: die Soundplatine in C (Soundprogramm SNDAUD/SNDPM/SNDSPK, vier POKEYs, Sprachchip TMS5220) ueber die
+  Audio-Buchse der UVMC2 (32 kHz). Menue: SOUND, VOLUME. Am PC ueber SDL, `SW_WAV` schreibt mit.
+- Eigener ganzzahliger AVG-Renderer: Sparstufen nach Tags, Clipping, Lage der Anzeigen, Drehung, Sichtfenster.
+- Bildlage **VERTICAL**: unverzerrt (4:3), die Hoehe fuellt die Roehre, links/rechts beschnitten (VISIBLE WIDTH);
+  die Anzeigen ruecken quer nach innen; Seiten (Attract, Highscores, Auswahl, Initialen) werden so verkleinert,
+  dass sie ganz zu sehen sind. **HORIZONTAL**: gedreht, ganzes Bild. Je Lage eigene Kalibrierung.
+- Profile ARCADE / BALANCED (Standard: halbe Sterne, Nase und Kanonen aus, Schild als Zahl, Attract kurz,
+  Budget) / SMOOTH / CUSTOM; alles einzeln im Menue.
+- Attract kurz: Highscores nur Titel + Tabelle (alle zehn Zeilen), Banner ohne Score/Wave, Logo in einer
+  Helligkeit und beim Lauftext ausgeblendet, **Lauftext neu** (drei Zeilen, Perspektive, weiche Blenden, synchron
+  zum Spiel), Anleitung Punkt fuer Punkt, keine Sterne. Muenz- und Credit-Anzeigen immer weg.
+- Budget laesst nur noch Sterne und Truemmer weg, nie Inhalt.
+- Knueppel selbstkalibrierend; Menue mit Knopf 1 im Attract oder Knoepfen 3+4.
+- SD-Karte: `Star Wars.um2` (150 MHz) und `Star Wars 300.um2` (UVM2_SYS_MHZ=300).
+- Image 507 KB (Grenze rund 512); Kommandoliste 16384 Befehle.
 
-## Messwerte (host_cost.c, Profil BALANCED, 9000 Bilder gespielt + Attract)
+## Messwerte (host_cost.c, BALANCED, VERTICAL; Budget 30000 Zyklen = 50 Hz)
 
-| Phase | Mittel | Max | ueber 50 Hz |
+| Seite / Phase | Mittel | Max | ueber 50 Hz |
 |---|---|---|---|
-| Attract (05-0C) | 20-26k | 34k | < 1 % |
-| Weltraum (20) | 24,6k | 40k | 11 % |
-| Oberflaeche (24/26) | 17-28k | 41k | 0-8 % |
-| Graben (30) | 24,5k | 36k | 0,6 % |
-| alle | | | 3 % (beide Lagen) |
-
-ARCADE (alles): Attract bis 103k, Anleitung bis 127k Zyklen: flackert stark, wie gewollt nur auf Wunsch.
+| Logo (06, vor dem Lauftext) | 26k | 26k | 0 |
+| Lauftext (06) | 13-28k | 30k | < 1 % |
+| Anleitung (08) | 14k | 34k | 2 Bilder |
+| Highscores (0C, 0E) | 41-44k | 44k | immer (~34 Bilder/s) |
+| Initialen (3A) | 44k | 51k | immer |
+| Weltraum (20) | 21k | 36k | 5 % |
+| Oberflaeche (24/26) | 12-24k | 36k | 0-5 % |
+| Graben (30) | 29k | 50k | 41 % |
 
 ## Bekannte Grenzen und offene Fragen
 
-- **Nicht an der Konsole getestet.** Offen: Rechenzeit auf Kern 0 (Spielrunde + Liste bauen; notfalls
-  `UVM2_SYS_MHZ=300`), wirkliche Bildrate (HUD: F), Budget 27000 als Annahme fuer den Rest des 20-ms-Rahmens,
-  Lage und Groesse auf der Roehre, Helligkeitsstufen, ob das Schreiben auf die Karte (NOVRAM, Einstellungen,
-  nur im Attract) sichtbar ruckelt. (`uvm2_sd_write` legt `config/` selbst an, `make_parents` in uvm2_sd.c.)
-- **Kein Ton.** Das Soundprogramm (SNDAUD/SNDPM/SNDSPK) gibt es im Pi-Port in C, dazu POKEY- und TMS5220-Nachbau;
-  ueber den Audio-Ausgang der UVMC2 (PT8211, `uvm2_jack`) waere es moeglich. Noch nicht portiert.
-- **Keine Zwischenbilder**: das Spiel rechnet 13-20 Runden je Sekunde, Bewegungen springen wie am Automaten. Der
-  Pi-Port rechnet Zwischenbilder aus dem Spielzustand (`game/subframe.c`); braeuchte Kopien der Maschine (PSRAM)
-  und Rechenzeit.
-- Dichte Weltraumszenen (viele TIE-Fighter, Vader) liegen in 11 % der Bilder ueber Budget: Schiffe sind geschuetzt.
-  Moeglich: Detailstufe fuer ferne Objekte.
-- Das Budget reagiert ein Bild spaet: das erste Bild einer neuen Seite kann einmal ueber Budget liegen.
-- Text ist teuer (~80 Zyklen je Strich); Raster-Schrift und Glyphen-Umsortierung gemessen und verworfen (DESIGN.md).
-- Wahl des Todessterns: das Budget laesst die Kopfzeilen (SELECT A DEATH STAR, FIRE LASER ...) weg, die Schilder
-  der drei Todessterne bleiben.
-- 60-Hz-Budget (22500) ist geschaetzt.
-- HORIZONTAL: Drehrichtung wie das Kit (im Uhrzeigersinn). Ob die Konsole dafuer links- oder rechtsherum liegt,
-  ist am Geraet zu bestaetigen.
+- **Am Geraet noch offen**: Rechenzeit auf Kern 0 (Spiel, Ton, Liste bauen; daher zusaetzlich das 300-MHz-Image),
+  wirkliche Bildrate (Kit-HUD: Knoepfe 1+4 zwei Sekunden, F), Klang und Pegel an der Buchse, Budget 27000.
+- **Ton nur ueber die Buchse der UVMC2**, nicht ueber den Lautsprecher der Vectrex. Ein Weg dorthin waere der
+  4-Bit-Sample-Pfad des Kits (uvm2_smp, Lautstaerkeregister des PSG, ~8-12 kHz) als fortlaufender Ring.
+- **Volle Textseiten flimmern leicht** (~34 Bilder/s): Highscores (Titel + 10 Zeilen), Initialen-Eingabe. Text
+  kostet auf dem Vectrex ~80 Buszyklen je Strich; gemessen und verworfen: Raster-Schrift (Schieberegister) und
+  Rampen mit Luecken (v_directGapped) waren beide teurer (DESIGN.md).
+- **Graben**: Mittel 29k, Spitzen 50k (viele kleine ferne Paneele). Moeglich: Detailstufe fuer winzige ferne
+  Striche.
+- Keine Zwischenbilder: das Spiel rechnet 13-20 Runden je Sekunde, Bewegungen springen wie am Automaten.
+- Arcade-Profil: die ungekuerzte Anleitung braucht bis 21000 Befehle, die Liste hat 16384; der Rest wird
+  weggelassen (vx_rstats.list_full), nicht halb gezeichnet.
+- HORIZONTAL: Drehrichtung wie das Kit (im Uhrzeigersinn); am Geraet zu bestaetigen.
+- Ungeklaert: Nachricht "84" des Besitzers (2026-10-14).
 
-## Aufgaben (Reihenfolge)
+## Aufgaben
 
-1. An der Konsole: Bild, Flackern, Bildrate (HUD), Steuerung, Speichern pruefen; Budget anpassen.
-2. Ton ueber den Audio-Ausgang (Soundprogramm, POKEY, TMS5220 aus dem Pi-Port).
-3. Detailstufe fuer ferne Schiffe im Weltraum.
-4. Zwischenbilder (optional, Einstellung), falls Rechenzeit und RAM reichen.
+1. Am Geraet: 150 oder 300 MHz, Bildrate, Ton, Steuerung, Speichern; Budget nachmessen.
+2. Ton auch ueber den Vectrex-Lautsprecher (Ring ueber uvm2_smp), als Einstellung.
+3. Graben: Detailstufe fuer ferne Paneele; Highscores/Initialen ruhiger.
+4. Zwischenbilder (optional), falls Rechenzeit bleibt.
