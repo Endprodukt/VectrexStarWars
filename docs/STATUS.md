@@ -8,8 +8,10 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 - Das ganze Spiel aus dem C-Port, Free Play, ROMs aus `roms/starwars.zip` per CRC.
 - Ton: Soundplatine in C (Soundprogramm, vier POKEYs, TMS5220) ueber die Audio-Buchse der UVMC2 (32 kHz).
 - Eigener AVG-Renderer mit **Strichpuffer**: alle Striche eines Bildes werden gesammelt, die Catwalks des
-  Grabens verdecken, was hinter ihnen liegt (SOLID BARRIERS), und die Zuege werden gierig nach dem naechsten
-  Ende geordnet (Gitter; Vorbild Vectorblade): Textseiten -18 %, Graben -14 %, Weltraum -16 % Buszyklen.
+  Grabens verdecken, was hinter ihnen liegt (SOLID BARRIERS); ausgegeben wird in der Reihenfolge des Spiels.
+  **Eine Sortierung der Zuege (gierig im Gitter, -15 % Zyklen am PC) war auf der Konsole "komplett wobbly"
+  (Besitzer, 2026-10-14) und ist wieder raus**: die Reihenfolge bestimmt den Strahlweg, und eine, die sich
+  mit jeder Bewegung aendert, verschiebt die Linien von Bild zu Bild. Das Kit warnt davor (Invariante 4).
 - Bildlage VERTICAL (unverzerrt, Hoehe fuellt, quer beschnitten; Seiten passen ganz) / HORIZONTAL (gedreht).
 - Profile ARCADE / BALANCED (Standard) / SMOOTH / CUSTOM; einzeln: Sterne, Nase+Kanonen, Schild als Zahl,
   Attract kurz, Graben einfach (Innenleben ferner Paneele weg), Catwalks massiv, Budget, Helligkeit, Hz, Tempo.
@@ -22,25 +24,24 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
   gedimmt; die Catwalks stuft das Spiel selbst ab. Kostet rund 10 % (Z-Wechsel, geteilte Linien).
 - Farbe 0 (schwarz am Automaten) ist unsichtbar: zerstoerte Bunker und Turmspitzen verschwinden.
 - Knueppel selbstkalibrierend, INVERT Y unter CONTROLS; Menue Knopf 1 im Attract / Knoepfe 3+4.
-- SD-Karte: `Star Wars.um2` (150 MHz) und `Star Wars 300.um2`. Image 514 KB von rund 520; Kommandoliste 12288.
+- SD-Karte: `Star Wars.um2` (150 MHz) und `Star Wars 300.um2`. Image 500 KB von 520; Kommandoliste 12288.
 
 ## Messwerte (host_cost.c, BALANCED, VERTICAL; 30000 Zyklen = 50 Hz)
 
 | Seite / Phase | Mittel | Max | ueber 50 Hz |
 |---|---|---|---|
-| Logo (06) | 19,6k | 26k | 0 |
-| Lauftext (06) | 13-28k | 33k | 4 % |
-| Anleitung (08, zwei Punkte je Seite) | 19k | 47k | 29 % |
-| Highscores (0C), Auswahl (0E) | 35k | 36k | immer (~42 Bilder/s) |
-| Weltraum (20) | 20k | 33k | 2 % |
-| Oberflaeche (26) | 22k | 35k | 3 % |
-| Graben Welle 1 (30) | 23k | 40k | 9 % |
-| Graben Welle 4 mit Catwalks (30) | 32k | 47k | 52 % |
-| Initialen (3A) | 30k | 35k | 58 % |
+| Logo (06) | 20k | 26k | 0 |
+| Lauftext (06) | 13-30k | 33k | 5 % |
+| Anleitung (08, zwei Punkte je Seite) | 21k | 53k | 29 % |
+| Highscores (0C), Auswahl (0E) | 39-42k | 44k | immer (~36 Bilder/s) |
+| Weltraum (20) | 21k | 36k | 5 % |
+| Oberflaeche (26) | 24k | 36k | 5 % |
+| Graben Welle 1 (30) | 28k | 48k | 35 % |
+| Initialen (3A) | 37k | 42k | immer |
 
 ## Bekannte Grenzen und offene Fragen
 
-- Am Geraet noch offen: die Rechenzeit von sb_flush (Sortierung) auf Kern 0, der Klang an der Buchse, ob
+- Am Geraet noch offen: der Klang an der Buchse, ob
   die Catwalk-Verdeckung und die drei Helligkeitsstufen auf der Roehre so wirken wie im Simulator
   (Verhaeltnis 1,5: 256/168/112; die ferne Stufe bei BRIGHTNESS 96 ist 42).
 - 300 MHz: im Kit "auf einer Konsole erprobt, freiwillig"; der Kern laeuft dann mit 1,30 V, ausserhalb der

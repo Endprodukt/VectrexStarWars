@@ -178,12 +178,14 @@ uint16_t vx_tag_strokes[0x10000 >> 6 << 6];   /* Messhilfe: Striche je Tag in di
  *     zeichnet die Felder einer Wand von nah nach fern (pnvw), also verdeckt ein Feld nur
  *     spaeter gezeichnete; die flachen Paneele derselben Wand ueberlappen ein Feld auf dem
  *     Schirm nur, wenn sie dahinter sind (Vorgabe 2026-10-14: "Blockaden mit Occlusion").
- *  2. Reihenfolge: Zuege (Strich an Strich) werden gierig nach dem naechsten Anfang oder
- *     Ende geordnet, die Suche laeuft ueber ein Gitter (Vorbild Vectorblade: in
- *     Nachbarschaften zeichnen, nicht quer ueber den Schirm). Gemessen mit host_cost.c
- *     SW_SORT=5 (2026-10-14): Highscore-Seite 42,3k -> 35,9k Zyklen, Graben -14 %: das
- *     SDK zentriert den Strahl nach jedem Sprung ueber 24 Einheiten neu (~211 Zyklen),
- *     und Zuege, die sich beruehren, brauchen keinen Sprung.
+ *  2. Ausgabe in der Reihenfolge des Spiels. KEINE SORTIERUNG: die Zuege gierig nach dem
+ *     naechsten Ende zu ordnen (Gitter, Vorbild Vectorblade) sparte am PC 15 % (host_cost.c
+ *     SW_SORT=5: Highscore-Seite 42,3k -> 35,9k Zyklen, Graben -14 %), aber auf der Konsole
+ *     war das Bild "komplett wobbly und durcheinander" (Besitzer, 2026-10-14): der Weg des
+ *     Strahls (Integratoren, die Schuld der Rampen) haengt von der Reihenfolge ab, und eine
+ *     Reihenfolge, die sich mit jeder kleinen Bewegung aendert, verschiebt die Linien von
+ *     Bild zu Bild. Das Kit warnt davor (CLAUDE.md, Invariante 4: "stroke reordering ...
+ *     measured as a shimmer"). Die Reihenfolge des Automaten ist stabil.
  *  Ist der Puffer voll (SB_MAX), wird direkt gezeichnet (vx_rstats.unsorted). Die
  *  Kosten je Tag (Budget) werden beim Ausgeben dem Tag des Strichs zugeschrieben. */
 #define SB_MAX     1024
@@ -686,14 +688,6 @@ static int wedge_inside(const wedge *w, int32_t ax, int32_t ay, int32_t bx, int3
     return 1;
 }
 
-#define SB_CELL 2048
-#define SB_NC   17                  /* 32768 / SB_CELL + 1 */
-static int16_t  s_head[SB_NC * SB_NC];
-static int16_t  s_nxt[2 * SB_MAX];  /* je Zelle eine Liste von Enden: 2z Anfang, 2z + 1 Ende des Zugs z */
-static uint8_t  s_used[SB_MAX];
-static uint16_t s_zs[SB_MAX], s_zl[SB_MAX];
-static inline int sb_cell(int32_t v) { int c = (int)((v + 16384) / SB_CELL); return c < 0 ? 0 : (c >= SB_NC ? SB_NC - 1 : c); }
-
 static void sb_flush(void)
 {
     /* 1. Umrisse der Kraftfelder */
@@ -740,58 +734,10 @@ static void sb_flush(void)
             if (t->x0 == t->x1 && t->y0 == t->y1) t->x1++;
         }
     }
-    /* 3. Zuege: Striche, die am Ende des vorigen beginnen, in derselben Helligkeit */
-    int nz = 0;
-    for (int i = 0; i < s_sb_n; ) {
-        if (!s_sb[i].b) { i++; continue; }
-        int j = i + 1;
-        while (j < s_sb_n && s_sb[j].b == s_sb[i].b && s_sb[j].x0 == s_sb[j - 1].x1 && s_sb[j].y0 == s_sb[j - 1].y1) j++;
-        s_zs[nz] = (uint16_t)i; s_zl[nz] = (uint16_t)(j - i); nz++;
-        i = j;
-    }
-    /* 4. Reihenfolge: gierig der naechste Anfang oder das naechste Ende, gesucht im Gitter
-     *    (die Zelle des Stifts und ihre Ringe; ein Ring weiter wird nachgesehen, weil ein
-     *    Treffer im Ring r weiter weg sein kann als einer im Ring r + 1) */
-    for (int c = 0; c < SB_NC * SB_NC; c++) s_head[c] = -1;
-    for (int z = nz - 1; z >= 0; z--) {
-        const sstroke *a = &s_sb[s_zs[z]], *e = &s_sb[s_zs[z] + s_zl[z] - 1];
-        int c = sb_cell(a->y0) * SB_NC + sb_cell(a->x0);
-        s_nxt[2 * z] = s_head[c]; s_head[c] = (int16_t)(2 * z);
-        c = sb_cell(e->y1) * SB_NC + sb_cell(e->x1);
-        s_nxt[2 * z + 1] = s_head[c]; s_head[c] = (int16_t)(2 * z + 1);
-        s_used[z] = 0;
-    }
-    /* 5. Ausgabe, gierig. (Helligkeit fuer Helligkeit ausgeben, damit das Z seltener wechselt,
-     *    wurde gemessen und verworfen: die Spruenge zwischen den Gruppen kosten mehr als die
-     *    Wechsel, Graben 23,4k -> 24,6k.) */
-    int32_t px = 0, py = 0;
-    for (;;) {
-        int best = -1, rev = 0;
-        int64_t bd = -1;
-        const int pcx = sb_cell(px), pcy = sb_cell(py);
-        for (int ring = 0; ring < SB_NC; ring++) {
-            for (int cy = pcy - ring; cy <= pcy + ring; cy++) {
-                if (cy < 0 || cy >= SB_NC) continue;
-                const int edge_y = cy == pcy - ring || cy == pcy + ring;
-                for (int cx = pcx - ring; cx <= pcx + ring; cx += (edge_y || ring == 0) ? 1 : 2 * ring) {
-                    if (cx < 0 || cx >= SB_NC) continue;
-                    for (int h = s_head[cy * SB_NC + cx]; h >= 0; h = s_nxt[h]) {
-                        const int z = h >> 1;
-                        if (s_used[z]) continue;
-                        const sstroke *s = (h & 1) ? &s_sb[s_zs[z] + s_zl[z] - 1] : &s_sb[s_zs[z]];
-                        const int32_t x = (h & 1) ? s->x1 : s->x0, y = (h & 1) ? s->y1 : s->y0;
-                        const int64_t d = (int64_t)(x - px) * (x - px) + (int64_t)(y - py) * (y - py);
-                        if (bd < 0 || d < bd) { bd = d; best = z; rev = h & 1; }
-                    }
-                }
-            }
-            if (best >= 0 && ring > 0) break;           /* der Ring nach dem ersten Treffer ist durchsucht */
-        }
-        if (best < 0) break;
-        s_used[best] = 1;
-        const int a = s_zs[best], e = a + s_zl[best] - 1;
-        if (!rev) { for (int k = a; k <= e; k++) sb_out(s_sb[k].x0, s_sb[k].y0, s_sb[k].x1, s_sb[k].y1, s_sb[k].b, s_sb[k].bt == 0xffff ? -1 : s_sb[k].bt); px = s_sb[e].x1; py = s_sb[e].y1; }
-        else      { for (int k = e; k >= a; k--) sb_out(s_sb[k].x1, s_sb[k].y1, s_sb[k].x0, s_sb[k].y0, s_sb[k].b, s_sb[k].bt == 0xffff ? -1 : s_sb[k].bt); px = s_sb[a].x0; py = s_sb[a].y0; }
+    /* 3. Ausgabe in der Reihenfolge des Spiels (die abgeschnittenen Reststuecke am Ende) */
+    for (int i = 0; i < s_sb_n; i++) {
+        const sstroke *t = &s_sb[i];
+        if (t->b) sb_out(t->x0, t->y0, t->x1, t->y1, t->b, t->bt == 0xffff ? -1 : t->bt);
     }
     s_sb_n = 0;
     s_wg_n = 0;

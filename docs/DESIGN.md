@@ -157,3 +157,10 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
   werden in drei Stuecke geteilt, das Ende naeher am Fluchtpunkt (Bildmitte des Spiels, VGOFFY) dunkler.
   Sterne fest 160/256. Kosten: Weltraum 18,0k -> 20,2k, Graben 21,6k -> 23,4k (jeder Z-Wechsel ~58 Zyklen,
   die geteilten Linien 16 Striche). Ausgabe nach Helligkeit gruppiert gemessen und verworfen (Graben 24,6k).
+- **Sortierung verworfen** (2026-10-14, nach dem dritten Test): die gierige Reihenfolge der Zuege war auf der
+  Konsole "komplett wobbly und durcheinander". Grund: das SDK zentriert den Strahl nach langen Spruengen neu
+  und traegt die Rundungsschuld der Rampen entlang der Kette weiter; der Weg des Strahls ist damit Teil der
+  Geometrie, und eine Reihenfolge, die sich mit jeder kleinen Bewegung aendert, zeichnet dieselbe Linie jedes
+  Bild etwas anders. Das Kit sagt es in CLAUDE.md, Invariante 4 ("stroke reordering ... measured as a
+  shimmer"). Der Puffer bleibt (Verdeckung, Kosten je Tag), die Reihenfolge ist die des Automaten. Lehre:
+  nichts umsortieren, was von Bild zu Bild stabil sein muss; sparen nur, was wegbleiben darf.
