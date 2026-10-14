@@ -1,0 +1,702 @@
+/* render.c - die AVG-Displayliste des Spiels als Striche auf dem Vectrex.
+ *
+ * Der Automat zeichnet aus dem VG-RAM: ab Adresse 0 springt die Liste in den Puffer,
+ * den das Spiel zuletzt fertig hatte. Hier wird dieselbe Liste ganzzahlig
+ * interpretiert (Befehlssatz in sw/avg/avg.h) und jeder helle Vektor als
+ * v_directDraw32 ausgegeben. Positionen in 1/256 AVG-Einheit ("x256").
+ *
+ * Was der Vectrex nicht schafft, wird hier gespart, nicht im Spiel: jedes Wort des
+ * VG-RAM traegt einen Tag (sw/core/tags.h), welche Routine es schrieb. Danach
+ * entscheiden die Einstellungen (vx.h):
+ *   - Sterne: jeder 2., 4. oder keiner (SW_TAG_STAR, Schluessel = Sternnummer);
+ *   - Nase und Kanonen des X-Wings (SW_TAG_PLANE 0 Nase, 1-4 Kanonen);
+ *   - Schild als Zahl: Titel und Balken (SW_TAG_SCORE 3) fallen weg, die Ziffer (4)
+ *     und SHIELDS GONE (5) bleiben;
+ *   - Text FAST: Routinen des Vektor-ROMs, die nur Vektoren zeichnen (Buchstaben,
+ *     Ziffern, Formen), werden einmal gelesen und als moeglichst wenige
+ *     zusammenhaengende Linienzuege gespeichert (gleiche Geometrie, weniger Spruenge
+ *     und Striche). ARCADE zeichnet sie in der Reihenfolge des ROMs.
+ * Unsichtbares (dunkler als BR_MIN) und alles ausserhalb des Bildes des Automaten
+ * (VGEDG*) kostet nichts: abgeschnitten wird hier, das SDK schneidet nicht.
+ */
+#include "vx.h"
+
+#include <string.h>
+#include <vectrex/vectrexInterface.h>
+
+#include "core/tags.h"
+
+vx_render_stats vx_rstats;
+
+static const sw_romset *s_rom;
+
+/* Das Bild des Automaten in x256 (VGEDGL/R/B/T in Vektorwoertern bei VGSCAL, also
+ * +-127,5 x -153..+150 AVG-Einheiten, sw/avg/avg.h). */
+#define EDGE_L (-32640)
+#define EDGE_R 32640
+#define EDGE_B (-39168)
+#define EDGE_T 38400
+#define BR_MIN 6          /* dunkler ist auf der Roehre nicht zu sehen: nicht zeichnen */
+
+/* ── Abbildung auf den Vectrex ───────────────────────────────────────────── */
+static int32_t s_kx, s_ky;          /* Q16: Ablenkeinheiten je x256 */
+static int32_t s_hkx, s_hky;        /* dasselbe fuer Anzeigen (hud_scale) */
+
+static void map_setup(void)
+{
+    /* size_x = halbe Breite (255 Einheiten), size_y = halbe Hoehe (303 Einheiten). */
+    s_kx = (int32_t)(((int64_t)vx_set.size_x << 16) / 32640);
+    s_ky = (int32_t)(((int64_t)vx_set.size_y * 2 << 16) / (303 * 256));
+    s_hkx = (int32_t)((int64_t)s_kx * vx_set.hud_scale / 1000);
+    s_hky = (int32_t)((int64_t)s_ky * vx_set.hud_scale / 1000);
+}
+
+void vx_map(int32_t x256, int32_t y256, int hud, int32_t *dx, int32_t *dy)
+{
+    if (hud) {
+        *dx = vx_set.off_x + vx_set.hud_x + (int32_t)(((int64_t)x256 * s_hkx) >> 16);
+        *dy = vx_set.off_y + vx_set.hud_y + (int32_t)(((int64_t)y256 * s_hky) >> 16);
+    } else {
+        *dx = vx_set.off_x + (int32_t)(((int64_t)x256 * s_kx) >> 16);
+        *dy = vx_set.off_y + (int32_t)(((int64_t)y256 * s_ky) >> 16);
+    }
+}
+
+/* ── Helligkeit ──────────────────────────────────────────────────────────── */
+/* Die Platine macht aus ZZ (0..7) einen Strom ueber 12k/24k/47k und skaliert ihn mit
+ * der COLOR-Intensitaet (MAME avg_starwars_device::handler_7): Gewichte 1, 1/2, 12/47
+ * in 1/256, Summe 449. vx_set.bright ist die Vectrex-Helligkeit einer normalen Linie
+ * (ZZ 7? nein: ZZ 4..7 bei Intensitaet 80h ergeben rund 128). */
+static int zz_w(unsigned zz) { return ((zz >> 2) & 1) * 256 + ((zz >> 1) & 1) * 128 + (zz & 1) * 65; }
+
+static int bright_of(unsigned zz, unsigned lum)
+{
+    int i = zz_w(zz) * (int)(lum & 0xff) / 449;          /* 0..255 wie sw_avg_intensity */
+    int b = i * vx_set.bright / 128;
+    return b > 127 ? 127 : b;
+}
+
+/* ── ein Strich ──────────────────────────────────────────────────────────── */
+static int s_hud;                   /* der laufende Strich gehoert zu einer Anzeige */
+static int s_dim = 256;             /* Helligkeit des laufenden Stuecks in 1/256 (Ausblenden) */
+
+/* Cohen-Sutherland auf das Bild des Automaten, ganzzahlig. 0: nichts sichtbar. */
+static int outcode(int32_t x, int32_t y)
+{
+    return (x < EDGE_L) | ((x > EDGE_R) << 1) | ((y < EDGE_B) << 2) | ((y > EDGE_T) << 3);
+}
+
+static int clip(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1)
+{
+    int c0 = outcode(*x0, *y0), c1 = outcode(*x1, *y1);
+    for (int guard = 0; guard < 8; guard++) {
+        if (!(c0 | c1)) return 1;
+        if (c0 & c1) return 0;
+        int c = c0 ? c0 : c1;
+        int64_t x, y;
+        int64_t dx = (int64_t)*x1 - *x0, dy = (int64_t)*y1 - *y0;
+        if (c & 8)      { y = EDGE_T; x = *x0 + dx * (EDGE_T - *y0) / dy; }
+        else if (c & 4) { y = EDGE_B; x = *x0 + dx * (EDGE_B - *y0) / dy; }
+        else if (c & 2) { x = EDGE_R; y = *y0 + dy * (EDGE_R - *x0) / dx; }
+        else            { x = EDGE_L; y = *y0 + dy * (EDGE_L - *x0) / dx; }
+        if (c == c0) { *x0 = (int32_t)x; *y0 = (int32_t)y; c0 = outcode(*x0, *y0); }
+        else         { *x1 = (int32_t)x; *y1 = (int32_t)y; c1 = outcode(*x1, *y1); }
+        vx_rstats.clipped++;
+    }
+    return 0;
+}
+
+#ifdef SW_HOST
+static unsigned s_cur_tag;
+uint16_t vx_tag_strokes[0x10000 >> 6 << 6];   /* Messhilfe: Striche je Tag in diesem Bild */
+#endif
+
+static void stroke(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
+{
+    if (s_dim < 256) b = b * s_dim >> 8;
+    if (b < BR_MIN) { vx_rstats.skipped++; return; }
+#ifdef SW_HOST
+    vx_tag_strokes[s_cur_tag & 0xffff]++;
+#endif
+    if (!clip(&x0, &y0, &x1, &y1)) return;
+    /* Die Kommandoliste ist voll: lieber den Rest des Bildes weglassen als einen Strich
+     * halb (dann zaehlte das SDK ihn als dropped, und nichts auf dem Bild waere mehr
+     * verlaesslich). Ein Strich braucht hoechstens rund 30 Befehle. */
+    if (vx_list_room() < 64) { vx_rstats.list_full++; return; }
+    int32_t a, c, d, e;
+    vx_map(x0, y0, s_hud, &a, &c);
+    vx_map(x1, y1, s_hud, &d, &e);
+    if (a == d && c == e) { d++; }           /* ein Punkt (Stern, Schuss): ein winziger Strich */
+    v_directDraw32(a, c, d, e, (uint8_t)b);
+    vx_rstats.strokes++;
+}
+
+void vx_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int bright)
+{
+    if (bright <= 0) return;
+    if (x0 == x1 && y0 == y1) x1++;
+    v_directDraw32(x0, y0, x1, y1, (uint8_t)(bright > 127 ? 127 : bright));
+    vx_rstats.strokes++;
+}
+
+/* ── Woerter des VG-Adressraums ──────────────────────────────────────────── */
+static inline unsigned vg_word(const sw_machine *m, unsigned a)
+{
+    if (a + 1u < 0x3000u) return ((unsigned)m->vgram[a] << 8) | m->vgram[a + 1];
+    if (a >= 0x3000u && a + 1u < 0x4000u) return ((unsigned)s_rom->vrom[a - 0x3000] << 8) | s_rom->vrom[a - 0x2fff];
+    return 0x2020u;     /* ausserhalb: HALT */
+}
+
+static int sext13(unsigned v) { v &= 0x1fff; return (int)(v ^ 0x1000u) - 0x1000; }
+static int sext5(unsigned v)  { v &= 0x1f;   return (int)(v ^ 0x10u) - 0x10; }
+
+/* ── Routinen des Vektor-ROMs, umsortiert (Text FAST) ────────────────────── */
+/* Ein Eintrag: Linienzuege relativ zum Anfang in rohen Einheiten (vor der Skala).
+ * Ein Item ist ein Ziel (dx, dy) und ob dorthin gezeichnet (zz > 0) oder nur
+ * gesprungen wird (zz = 0). end: wo die Routine den Strahl laesst. */
+#define RC_MAX     64          /* Glyphen der Schrift und ein paar Formen: rund 50 */
+#define RC_ITEMS   1024
+#define RC_SEGMAX  64
+
+typedef struct rc_item { int16_t x, y; uint8_t zz; } rc_item;
+typedef struct rc_entry {
+    uint16_t addr;          /* Byteadresse der Routine (0: frei) */
+    uint16_t first, n;      /* Items */
+    int16_t  endx, endy;
+    uint8_t  ok;            /* 1: nur Vektoren, umsortiert; 0: normal interpretieren */
+} rc_entry;
+
+static rc_entry s_rc[RC_MAX];
+static rc_item  s_rci[RC_ITEMS];
+static int      s_rc_n, s_rci_n;
+uint32_t vx_rc_misses;      /* Routinen, fuer die kein Platz mehr war (muss 0 bleiben) */
+
+typedef struct seg { int16_t x0, y0, x1, y1; uint8_t zz, used; } seg;
+
+/* Die Routine roh lesen: nur VCTR, SVEC und RTSL erlaubt. 0: nicht umsortierbar. */
+static int rc_read(unsigned addr, seg *sg, int *nseg, int *endx, int *endy)
+{
+    int x = 0, y = 0, n = 0;
+    unsigned pc = addr;
+    for (int k = 0; k < 256; k++) {
+        if (pc < 0x3000u || pc + 1u >= 0x4000u) return 0;
+        unsigned w = ((unsigned)s_rom->vrom[pc - 0x3000] << 8) | s_rom->vrom[pc - 0x2fff];
+        pc += 2;
+        int dx, dy;
+        unsigned zz;
+        switch (w >> 13) {
+        case 0:
+            if (pc + 1u >= 0x4000u) return 0;
+            dy = sext13(w);
+            w = ((unsigned)s_rom->vrom[pc - 0x3000] << 8) | s_rom->vrom[pc - 0x2fff];
+            pc += 2;
+            dx = sext13(w);
+            zz = w >> 13;
+            break;
+        case 2:
+            dy = sext5(w >> 8) * 2;
+            dx = sext5(w) * 2;
+            zz = (w >> 5) & 7;
+            break;
+        case 6:             /* RTSL: fertig */
+            *nseg = n; *endx = x; *endy = y;
+            return 1;
+        case 7:             /* JMPL im Vektor-ROM: die Schrift teilt sich Enden so (z. B. 0 springt in O) */
+            pc = (w & 0x1fff) << 1;
+            continue;
+        default:            /* Farbe, Skala, Unterprogramme: so nicht */
+            return 0;
+        }
+        if (zz && (dx || dy)) {
+            if (n >= RC_SEGMAX) return 0;
+            sg[n].x0 = (int16_t)x; sg[n].y0 = (int16_t)y;
+            sg[n].x1 = (int16_t)(x + dx); sg[n].y1 = (int16_t)(y + dy);
+            sg[n].zz = (uint8_t)zz; sg[n].used = 0;
+            n++;
+        } else if (zz) {
+            /* ein Punkt: als Strich der Laenge 0 behalten */
+            if (n >= RC_SEGMAX) return 0;
+            sg[n].x0 = sg[n].x1 = (int16_t)x; sg[n].y0 = sg[n].y1 = (int16_t)y;
+            sg[n].zz = (uint8_t)zz; sg[n].used = 0;
+            n++;
+        }
+        x += dx; y += dy;
+    }
+    return 0;
+}
+
+static int rc_push(int16_t x, int16_t y, uint8_t zz)
+{
+    if (s_rci_n >= RC_ITEMS) return 0;
+    /* gleich gerichtet und gleich hell wie der vorige Strich: verlaengern */
+    if (zz && s_rci_n >= 2 && s_rci[s_rci_n - 1].zz == zz) {
+        const rc_item *a = &s_rci[s_rci_n - 2], *b = &s_rci[s_rci_n - 1];
+        int32_t ux = b->x - a->x, uy = b->y - a->y, vx = x - b->x, vy = y - b->y;
+        if ((int64_t)ux * vy == (int64_t)uy * vx && (int64_t)ux * vx + (int64_t)uy * vy > 0 && (ux || uy)) {
+            s_rci[s_rci_n - 1].x = x;
+            s_rci[s_rci_n - 1].y = y;
+            return 1;
+        }
+    }
+    s_rci[s_rci_n].x = x; s_rci[s_rci_n].y = y; s_rci[s_rci_n].zz = zz;
+    s_rci_n++;
+    return 1;
+}
+
+static rc_entry *rc_get(unsigned addr)
+{
+    for (int i = 0; i < s_rc_n; i++) if (s_rc[i].addr == addr) return &s_rc[i];
+    if (s_rc_n >= RC_MAX) { vx_rc_misses++; return 0; }
+    rc_entry *e = &s_rc[s_rc_n++];
+    memset(e, 0, sizeof *e);
+    e->addr = (uint16_t)addr;
+    static seg sg[RC_SEGMAX];
+    int n, ex, ey;
+    if (!rc_read(addr, sg, &n, &ex, &ey)) return e;   /* ok = 0 */
+    int save = s_rci_n;
+    e->first = (uint16_t)s_rci_n;
+    int px = 0, py = 0;
+    /* Gierig: zuerst ein Strich, der am Stift anfaengt oder endet (gleiche Helligkeit
+     * spielt fuer das Anschliessen keine Rolle, nur fuer das Verlaengern); sonst ein
+     * Sprung zum naechsten Ende. Bevorzugt werden beim Springen Enden, an denen nur
+     * ein Strich haengt: von dort geht ein Zug am weitesten. */
+    for (int done = 0; done < n; done++) {
+        int best = -1, rev = 0;
+        for (int i = 0; i < n && best < 0; i++) {
+            if (sg[i].used) continue;
+            if (sg[i].x0 == px && sg[i].y0 == py) { best = i; rev = 0; }
+            else if (sg[i].x1 == px && sg[i].y1 == py) { best = i; rev = 1; }
+        }
+        if (best < 0) {
+            int64_t bd = -1;
+            for (int i = 0; i < n; i++) {
+                if (sg[i].used) continue;
+                for (int end = 0; end < 2; end++) {
+                    int ex2 = end ? sg[i].x1 : sg[i].x0, ey2 = end ? sg[i].y1 : sg[i].y0;
+                    int deg = 0;
+                    for (int j = 0; j < n; j++) {
+                        if (sg[j].used) continue;
+                        deg += (sg[j].x0 == ex2 && sg[j].y0 == ey2) + (sg[j].x1 == ex2 && sg[j].y1 == ey2);
+                    }
+                    int64_t d = (int64_t)(ex2 - px) * (ex2 - px) + (int64_t)(ey2 - py) * (ey2 - py);
+                    if (deg != 1) d += (int64_t)1 << 40;      /* Enden mit nur einem Strich zuerst */
+                    if (bd < 0 || d < bd) { bd = d; best = i; rev = end; }
+                }
+            }
+            int sx = rev ? sg[best].x1 : sg[best].x0, sy = rev ? sg[best].y1 : sg[best].y0;
+            if (!rc_push((int16_t)sx, (int16_t)sy, 0)) goto full;
+            px = sx; py = sy;
+        }
+        sg[best].used = 1;
+        int tx = rev ? sg[best].x0 : sg[best].x1, ty = rev ? sg[best].y0 : sg[best].y1;
+        if (!rc_push((int16_t)tx, (int16_t)ty, sg[best].zz)) goto full;
+        px = tx; py = ty;
+    }
+    e->n = (uint16_t)(s_rci_n - e->first);
+    e->endx = (int16_t)ex; e->endy = (int16_t)ey;
+    e->ok = 1;
+    return e;
+full:
+    s_rci_n = save;
+    vx_rc_misses++;
+    return e;
+}
+
+/* ── Die Liste ───────────────────────────────────────────────────────────── */
+/* Laufender Zustand des Interpreters */
+typedef struct avg_state {
+    int32_t  x, y;          /* x256 */
+    unsigned lum, color;
+    unsigned lin, bin;      /* Skala: (lin ^ FF) / 256 / 2^bin */
+} avg_state;
+
+static inline int32_t scaled(const avg_state *s, int d)
+{
+    /* d * (lin^FF) / 256 / 2^bin in x256: d * (lin^FF) >> bin, gerundet */
+    int32_t v = d * (int32_t)(s->lin ^ 0xff);
+    if (s->bin) v = (v + (1 << (s->bin - 1))) >> s->bin;
+    return v;
+}
+
+/* ── Attract kuerzen (ATTRACT TEXT = SHORT, Vorgabe des Besitzers 2026-10-14) ──
+ *   - Highscore-Seite: nur "PRINCESS LEIA'S REBEL FORCE" und die Tabelle; weg sind
+ *     die Anzeigen darueber (Punkte, Welle, PULL TRIGGER TO START) und die
+ *     Copyright-Zeilen darunter (Meldungen CPY..CPZ, 0..3);
+ *   - STAR-WARS-Bild (Banner): oben Punkte und Welle weg;
+ *   - Lauftext: das Logo blendet aus, sobald der Text kommt (LOGO_FADE Bilder statt
+ *     wie am Automaten erst mit seinem Zoom), und die Sterne dahinter sind weg.
+ * Das Spiel rechnet unveraendert; es wird nur nicht gezeichnet. */
+#define LOGO_FADE 40            /* Bilder (0,8 s bei 50 Hz) */
+static uint8_t s_phase;         /* Phase des Spiels in diesem Bild */
+static int s_short;             /* Attract wird gekuerzt */
+static int s_crawl_seen;        /* im vorigen Bild stand Lauftext */
+static int s_logo_t;            /* Bilder seit Beginn des Lauftexts */
+
+static int s_hiscore_seen;      /* im vorigen Bild stand die Highscore-Tabelle (auch nach dem Spiel, Phase 0D/0E) */
+static int phase_hiscore(void) { return s_hiscore_seen || (s_phase >= SW_PHSHIS && s_phase <= SW_PHSHIS + 1); }
+static int phase_banner(void)  { return s_phase >= SW_PHSBNR && s_phase <= SW_PHSBNR + 1; }
+static int phase_attract(void) { return s_phase >= SW_PHSBNR && s_phase <= SW_PHSHIS + 1; }
+
+/* Anleitungsseite (Phase INS): die Zeilen sind die Meldungen FLI.. (0x0F Titel, dann
+ * fuenf Punkte zu 3, 4, 3, 2 und 3 Zeilen), sie erscheinen nacheinander. Gekuerzt steht
+ * nur der Titel und der neueste Punkt da: alle fuenf auf einmal sind rund 1550 Striche,
+ * ein Punkt hoechstens 360. */
+static const uint8_t INS_ITEM[5] = { SW_MS_FLI + 1, SW_MS_FLI + 4, SW_MS_FLI + 8, SW_MS_FLI + 11, SW_MS_FLI + 13 };
+static unsigned s_ins_max;      /* hoechste Zeile der Anleitung im vorigen Bild */
+static int phase_ins(void) { return s_phase >= SW_PHSINS && s_phase <= SW_PHSINS + 1; }
+static unsigned ins_first_shown(void)
+{
+    unsigned first = INS_ITEM[0];
+    for (int i = 0; i < 5; i++) if (s_ins_max >= INS_ITEM[i]) first = INS_ITEM[i];
+    return first;
+}
+
+/* ── Budget (Einstellung budget) ──────────────────────────────────────────────
+ *
+ * Ein Bild, das laenger als 20 ms zeichnet, kommt seltener als 50-mal je Sekunde: es
+ * flackert. Darum misst der Renderer je Tag (eine Textzeile, ein Stern, ein Stueck
+ * Explosion, ein Paneel des Grabens ...), was es im Kommandoliste gekostet hat
+ * (vx_list_cycles vorher und nachher). Lag das vorige Bild ueber BUDGET, fallen in
+ * diesem Bild so viele Tags weg, wie noetig, in dieser Rangfolge: Sterne, Truemmer,
+ * Paneele des Grabens, Textzeilen (aeltere zuerst), Zeilen der Highscores (untere
+ * zuerst), das Logo. Nie: Schiffe, Tuerme, Graben, Laser, Schuesse, Fadenkreuz,
+ * Nase, Anzeigen, Todessterne. Ein weggelassener Tag behaelt seine letzten Kosten,
+ * so schaukelt nichts (Zeile da, Zeile weg, ...).
+ * Reicht das nicht, wird das Bild eben langsamer: das ist dann so am Automaten auch. */
+#define BUDGET_50 27000u        /* Buszyklen; 30000 je 50-Hz-Bild, Rest fuer Recalibrate, Rahmen, Eingabe */
+#define BUDGET_60 22500u
+#define BT_SIZE 512             /* Hash ueber die Tags eines Bildes (gemessen: unter 200 verschiedene) */
+typedef struct bt_ent {
+    uint16_t tag;
+    uint8_t  used, seen, drop;
+    uint32_t cost;              /* zuletzt gemessene Kosten (Buszyklen) */
+    uint32_t now;               /* in diesem Bild bisher */
+} bt_ent;
+static bt_ent s_bt[BT_SIZE];
+static bt_ent *s_bt_cur;        /* der Tag, der gerade gezeichnet wird */
+static uint32_t s_bt_mark;      /* vx_list_cycles() bei seinem Beginn */
+uint32_t vx_budget_dropped;     /* Tags, die im letzten Bild wegfielen (Messung, Menue) */
+
+static bt_ent *bt_find(unsigned tag)
+{
+    unsigned h = (tag * 2654435761u) >> 23 & (BT_SIZE - 1);
+    for (unsigned i = 0; i < BT_SIZE; i++) {
+        bt_ent *e = &s_bt[(h + i) & (BT_SIZE - 1)];
+        if (!e->used) { e->used = 1; e->tag = (uint16_t)tag; e->cost = 0; e->now = 0; e->drop = 0; e->seen = 0; return e; }
+        if (e->tag == tag) return e;
+    }
+    return 0;
+}
+
+/* Rang beim Weglassen: kleiner faellt zuerst, 255 nie. */
+static unsigned bt_rank(unsigned tag)
+{
+    unsigned sec = SW_TAG_SECTION(tag), key = tag & 0x3ff;
+    switch (sec) {
+    case SW_TAG_STAR: case SW_TAG_STARSEC: return 0;
+    case SW_TAG_XPLD:    return 10;
+    case SW_TAG_PANEL:   return 20;
+    case SW_TAG_SPMESS:  return 30 + (key & 0x1f);          /* Lauftext: die alten, fernen Zeilen zuerst */
+    case SW_TAG_MESS:    return key == 0x3ff ? 255 : 70 + (key & 0x7f) / 2;
+    case SW_TAG_HISCORE: return key >= 0x3fe ? 255 : 200 - (key >> 2);   /* Zeile 10 vor Zeile 1 */
+    case SW_TAG_BANNER:  return 210;
+    default:             return 255;
+    }
+}
+
+static void bt_close(void)
+{
+    if (!s_bt_cur) return;
+    s_bt_cur->now += vx_list_cycles() - s_bt_mark;
+    s_bt_cur = 0;
+}
+
+static void bt_open(unsigned tag)
+{
+    bt_close();
+    bt_ent *e = bt_find(tag);
+    if (!e) return;
+    e->seen = 1;
+    s_bt_cur = e;
+    s_bt_mark = vx_list_cycles();
+}
+
+/* Vor dem Bild: was weg muss, nach den Kosten des vorigen. */
+static void bt_plan(void)
+{
+    uint32_t total = 0;
+    for (unsigned i = 0; i < BT_SIZE; i++) if (s_bt[i].used) total += s_bt[i].cost;
+    const uint32_t budget = vx_set.hz == 60 ? BUDGET_60 : BUDGET_50;
+    vx_budget_dropped = 0;
+    for (unsigned i = 0; i < BT_SIZE; i++) s_bt[i].drop = 0;
+    if (!vx_set.budget || total <= budget) return;
+    while (total > budget) {
+        bt_ent *best = 0;
+        unsigned br = 255;
+        for (unsigned i = 0; i < BT_SIZE; i++) {
+            bt_ent *e = &s_bt[i];
+            if (!e->used || e->drop || !e->cost) continue;
+            unsigned r = bt_rank(e->tag);
+            if (r < br) { br = r; best = e; }
+        }
+        if (!best) break;           /* nichts mehr, das wegfallen darf */
+        best->drop = 1;
+        total -= best->cost;
+        vx_budget_dropped++;
+    }
+}
+
+/* Nach dem Bild: gemessene Kosten uebernehmen, Verschwundenes vergessen. */
+static void bt_finish(void)
+{
+    bt_close();
+    for (unsigned i = 0; i < BT_SIZE; i++) {
+        bt_ent *e = &s_bt[i];
+        if (!e->used) continue;
+        if (!e->seen) { e->used = 0; continue; }
+        if (!e->drop) e->cost = e->now;
+        e->now = 0;
+        e->seen = 0;
+    }
+    /* Ein Hash mit offener Adressierung vertraegt kein Loeschen mitten in einer Kette:
+     * neu einsortieren, was bleibt. */
+    static bt_ent keep[BT_SIZE];
+    unsigned n = 0;
+    for (unsigned i = 0; i < BT_SIZE; i++) if (s_bt[i].used) keep[n++] = s_bt[i];
+    memset(s_bt, 0, sizeof s_bt);
+    for (unsigned i = 0; i < n; i++) {
+        bt_ent *e = bt_find(keep[i].tag);
+        if (e) { e->cost = keep[i].cost; e->drop = keep[i].drop; }
+    }
+}
+
+/* Was ein Tag mit einem hellen Strich macht: 0 zeichnen, 1 weglassen. Dazu, ob er
+ * zu den Anzeigen gehoert, und wie hell (s_dim). */
+static int tag_hidden(unsigned tag, int *hud)
+{
+    unsigned sec = SW_TAG_SECTION(tag), key = tag & 0x3ff;
+    *hud = sec == SW_TAG_SCORE || sec == SW_TAG_COIN;
+    s_dim = 256;
+    if (s_short) {
+        if ((sec == SW_TAG_SCORE || sec == SW_TAG_COIN) && (phase_attract() || phase_hiscore())) return 1;
+        if (phase_hiscore() && sec == SW_TAG_MESS && (key <= SW_MS_CPZ || key == SW_MS_STR)) return 1;
+        if (phase_ins() && sec == SW_TAG_MESS && key >= INS_ITEM[0] && key < ins_first_shown()) return 1;
+        if (phase_banner() && s_crawl_seen) {
+            if (sec == SW_TAG_STAR) return 1;
+            if (sec == SW_TAG_BANNER) {
+                if (s_logo_t >= LOGO_FADE) return 1;
+                s_dim = 256 - s_logo_t * 256 / LOGO_FADE;
+            }
+        }
+    }
+    switch (sec) {
+    case SW_TAG_STAR: {
+        unsigned star = key & 63;
+        switch (vx_set.stars) {
+        case VX_STARS_HALF:    return (star & 1) != 0;
+        case VX_STARS_QUARTER: return (star & 3) != 0;
+        case VX_STARS_OFF:     return 1;
+        default:               return 0;
+        }
+    }
+    case SW_TAG_PLANE:
+        switch (vx_set.plane) {
+        case VX_PLANE_GUNS: return key == 0;
+        case VX_PLANE_NOSE: return key != 0;
+        case VX_PLANE_OFF:  return 1;
+        default:            return 0;
+        }
+    case SW_TAG_SCORE:
+        return vx_set.shield == VX_SHIELD_NUMBER && key == 3;
+    default:
+        return 0;
+    }
+}
+
+void vx_render_frame(const sw_machine *m)
+{
+    memset(&vx_rstats, 0, sizeof vx_rstats);
+#ifdef SW_HOST
+    memset(vx_tag_strokes, 0, sizeof vx_tag_strokes);
+#endif
+    map_setup();
+    avg_state s = { 0, 0, 0x80, 0, 0, 0 };
+    unsigned pc = 0, sp = 0, depth = 0;
+    unsigned stack[4] = { 0, 0, 0, 0 };
+    unsigned tag = 0;
+    int hidden = 0, crawl = 0, hisc = 0;
+    unsigned ins_max = 0;
+    s_phase = RAM8((sw_machine *)m, SW_PHASE);
+    s_short = vx_set.attract == VX_ATTRACT_SHORT;
+    bt_plan();
+
+    for (int ops = 0; ops < 20000; ops++) {
+        if (pc + 1u >= SW_AVG_SPACE_SIZE) break;
+        unsigned w = vg_word(m, pc);
+        if (depth == 0 && pc < 0x3000u) {
+            unsigned t = m->vgtag[pc >> 1];
+            if (t != tag || ops == 0) {
+                tag = t;
+                hidden = tag_hidden(tag, &s_hud);
+                bt_open(tag);
+                if (s_bt_cur && s_bt_cur->drop) hidden = 1;
+                if (SW_TAG_SECTION(tag) == SW_TAG_SPMESS) crawl = 1;
+                if (SW_TAG_SECTION(tag) == SW_TAG_HISCORE && (tag & 0x3ff) < 0x3fe) hisc = 1;
+                if (SW_TAG_SECTION(tag) == SW_TAG_MESS && (tag & 0x3ff) >= INS_ITEM[0] && (tag & 0x3ff) <= SW_MS_FLZ &&
+                    (tag & 0x3ff) > ins_max) ins_max = tag & 0x3ff;
+#ifdef SW_HOST
+                s_cur_tag = tag;
+#endif
+            }
+        }
+        pc += 2;
+        vx_rstats.avg_ops++;
+        int dx, dy;
+        unsigned zz;
+        switch (w >> 13) {
+        case 0:     /* VCTR */
+            dy = sext13(w);
+            w = vg_word(m, pc);
+            pc += 2;
+            dx = sext13(w);
+            zz = w >> 13;
+            break;
+        case 1:     /* HALT */
+            goto done;
+        case 2:     /* SVEC */
+            dy = sext5(w >> 8) * 2;
+            dx = sext5(w) * 2;
+            zz = (w >> 5) & 7;
+            break;
+        case 3:
+            if (w & 0x1000) { s.bin = (w >> 8) & 7; s.lin = w & 0xff; }
+            else            { s.color = (w >> 8) & 7; s.lum = w & 0xff; }
+            continue;
+        case 4:     /* CNTR */
+            s.x = s.y = 0;
+            continue;
+        case 5: {   /* JSRL */
+            unsigned target = (w & 0x1fff) << 1;
+            stack[sp & 3] = pc;
+            sp++;
+            pc = target;
+            depth++;
+            continue;
+        }
+        case 6:     /* RTSL */
+            sp--;
+            pc = stack[sp & 3];
+            if (depth) depth--;
+            continue;
+        default:    /* JMPL */
+            pc = (w & 0x1fff) << 1;
+            continue;
+        }
+        int32_t nx = s.x + scaled(&s, dx), ny = s.y + scaled(&s, dy);
+        if (zz && !hidden) stroke(s.x, s.y, nx, ny, bright_of(zz, s.lum));
+        s.x = nx;
+        s.y = ny;
+    }
+done:
+    bt_finish();
+    s_hiscore_seen = hisc;
+    s_ins_max = phase_ins() ? ins_max : 0;
+    /* Lauftext: ab seinem ersten Bild zaehlt das Ausblenden des Logos. */
+    s_crawl_seen = crawl && phase_banner();
+    if (s_crawl_seen) { if (s_logo_t < LOGO_FADE) s_logo_t++; }
+    else s_logo_t = 0;
+    s_dim = 256;
+}
+
+/* ── Text in der Schrift des Automaten (Menue) ───────────────────────────── */
+/* VGMSGA (Vektor-ROM 0x3002): Tabelle von JSRL-Woertern, 0 Leerzeichen, 2..0x14
+ * Ziffern, 0x16.. Buchstaben, 0x4A Apostroph, 0x4C Komma, 0x4E Punkt, 0x50 Doppel-
+ * punkt, 0x58 Bindestrich (TCMES MESOUT, sw/game/mess.c). Hoehe einer Ziffer: GLYPH_H
+ * rohe Einheiten, Vorschub GLYPH_ADV (beide beim Start aus dem ROM gemessen). */
+static int s_glyph_h = 24, s_glyph_adv = 24;
+
+static unsigned glyph_word(char c)
+{
+    unsigned off;
+    if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+    if (c >= 'A' && c <= 'Z') off = 0x16 + 2u * (unsigned)(c - 'A');
+    else if (c >= '0' && c <= '9') off = 2 + 2u * (unsigned)(c - '0');
+    else if (c == '\'') off = 0x4a;
+    else if (c == ',') off = 0x4c;
+    else if (c == '.') off = 0x4e;
+    else if (c == ':') off = 0x50;
+    else if (c == '-') off = 0x58;
+    else off = 0;
+    unsigned a = SW_VGMSGA + off;
+    return ((unsigned)s_rom->vrom[a - 0x3000] << 8) | s_rom->vrom[a - 0x2fff];
+}
+
+int32_t vx_text_width(int32_t size, const char *s)
+{
+    int32_t n = 0;
+    while (*s++) n++;
+    return n * size * s_glyph_adv / s_glyph_h;
+}
+
+void vx_text(int32_t x, int32_t y, int32_t size, int bright, const char *str)
+{
+    for (; *str; str++) {
+        unsigned w = glyph_word(*str);
+        if ((w >> 13) == 5) {
+            rc_entry *e = rc_get((w & 0x1fff) << 1);
+            if (e && e->ok) {
+                int32_t px = x, py = y;
+                for (unsigned i = 0; i < e->n; i++) {
+                    const rc_item *it = &s_rci[e->first + i];
+                    int32_t nx = x + it->x * size / s_glyph_h, ny = y + it->y * size / s_glyph_h;
+                    if (it->zz) vx_line(px, py, nx, ny, bright);
+                    px = nx; py = ny;
+                }
+            }
+        }
+        x += size * s_glyph_adv / s_glyph_h;
+    }
+}
+
+void vx_render_init(const sw_romset *rs)
+{
+    s_rom = rs;
+    s_rc_n = s_rci_n = 0;
+    /* Groesse der Schrift: die Ziffer 0 (Hoehe) und ihr Vorschub. */
+    unsigned w = glyph_word('0');
+    rc_entry *e = ((w >> 13) == 5) ? rc_get((w & 0x1fff) << 1) : 0;
+    if (e && e->ok) {
+        int top = 1, adv = e->endx;
+        for (unsigned i = 0; i < e->n; i++) if (s_rci[e->first + i].y > top) top = s_rci[e->first + i].y;
+        s_glyph_h = top;
+        if (adv > 0) s_glyph_adv = adv;
+    }
+}
+
+#ifdef SW_HOST
+#include <stdio.h>
+/* Messhilfe am PC: Striche je Tag im letzten Bild (SW_TAGDUMP=bild, main.c). */
+void vx_tag_dump(void)
+{
+    static const char *const SEC[] = { "NONE", "INIT", "MESS", "SPMESS", "BANNER", "SCORE", "COIN", "HISCORE", "ALPHABET",
+        "STAR", "STARSEC", "SITE", "PLANE", "DSTAR", "COUNT", "OBJECT", "LASER", "SHOT", "XPLD", "TRENCH", "PANEL", "CODE" };
+    unsigned sum[32] = { 0 };
+    for (unsigned t = 0; t < 0x10000; t++) {
+        if (!vx_tag_strokes[t]) continue;
+        unsigned sec = t >> 10;
+        sum[sec & 31] += vx_tag_strokes[t];
+        printf("tag %-8s %4u: %u\n", sec < 22 ? SEC[sec] : "?", t & 0x3ff, vx_tag_strokes[t]);
+    }
+    for (unsigned sec = 0; sec < 22; sec++) if (sum[sec]) printf("section %-8s %u\n", SEC[sec], sum[sec]);
+}
+/* Messhilfe am PC: was im Routinen-Cache liegt (SW_RCDUMP=1, main.c). */
+void vx_rc_dump(void)
+{
+    int ok = 0, items = 0;
+    for (int i = 0; i < s_rc_n; i++) {
+        if (s_rc[i].ok) { ok++; items += s_rc[i].n; }
+        printf("rc %04X ok %d n %u end %d,%d\n", s_rc[i].addr, s_rc[i].ok, s_rc[i].n, s_rc[i].endx, s_rc[i].endy);
+    }
+    printf("rc: %d routines, %d ok, %d items, %u misses, glyph h %d adv %d\n", s_rc_n, ok, items, vx_rc_misses, s_glyph_h, s_glyph_adv);
+}
+#endif

@@ -1,0 +1,7 @@
+uvmc2-starter-kit/
+sdcard/
+shots/
+game/build/
+game/build_uvm2/
+*.png
+*.um2

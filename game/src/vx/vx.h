@@ -1,0 +1,124 @@
+/* vx.h - Star Wars (Atari 1983) auf Vectrex + UVMC2: der Vectrex-Teil.
+ *
+ * Das Spiel selbst ist das von Hand nach C portierte Original aus Star Wars
+ * Enhanced (src/sw/: Interrupt, Hauptschleife, alle Phasen, Math Box). Es schreibt
+ * wie am Automaten jede Runde eine AVG-Displayliste ins VG-RAM. Hier liegt alles,
+ * was der Vectrex dazu braucht:
+ *
+ *   main.c      Hauptschleife: Echtzeit -> 246-Hz-Interrupts des Spiels, ein Bild je 50 Hz
+ *   render.c    die Displayliste als Vectrex-Striche (ganzzahlig, abschaltbare Sparstufen)
+ *   input.c     Steuerknueppel -> Joch des Automaten, selbstkalibrierend; Knoepfe
+ *   menu.c      Optionsmenue und Kalibrierbilder (Schrift aus dem Vektor-ROM)
+ *   settings.c  Einstellungen und NOVRAM auf der SD-Karte
+ *   romload.c   die ROMs aus roms/starwars.zip (per CRC)
+ *   plat.c      SD-Karte bzw. Dateien am PC, Zeit
+ *
+ * Koordinaten: AVG-Einheiten des Automaten (x +-127,5, y -153..+150 bei VGSCAL)
+ * werden in 1/256 gerechnet ("x256") und erst beim Zeichnen in Ablenkeinheiten
+ * des Vectrex (v_directDraw32, rund +-16000) umgerechnet.
+ */
+#ifndef VX_H
+#define VX_H
+
+#include <stdint.h>
+
+#include "core/machine.h"
+
+/* ── Einstellungen ───────────────────────────────────────────────────────── */
+
+/* Profile: eine Wahl setzt alle Sparstufen auf einmal; jede Einzelaenderung im Menue
+ * macht daraus CUSTOM. */
+enum { VX_PROF_ARCADE, VX_PROF_BALANCED, VX_PROF_SMOOTH, VX_PROF_CUSTOM, VX_PROF_N };
+enum { VX_STARS_ALL, VX_STARS_HALF, VX_STARS_QUARTER, VX_STARS_OFF, VX_STARS_N };
+enum { VX_PLANE_ALL, VX_PLANE_GUNS, VX_PLANE_NOSE, VX_PLANE_OFF, VX_PLANE_N };
+enum { VX_SHIELD_GAUGE, VX_SHIELD_NUMBER, VX_SHIELD_N };
+enum { VX_ATTRACT_FULL, VX_ATTRACT_SHORT, VX_ATTRACT_N };
+
+typedef struct vx_settings {
+    /* Darstellung */
+    int32_t profile;        /* VX_PROF_* */
+    int32_t stars;          /* VX_STARS_* */
+    int32_t plane;          /* VX_PLANE_*: Nase und Kanonen des X-Wings */
+    int32_t shield;         /* VX_SHIELD_* */
+    int32_t attract;        /* VX_ATTRACT_*: lange Textseiten im Attract gekuerzt */
+    int32_t budget;         /* 1: Bild ueber dem 50-Hz-Budget wird nach Rang gekuerzt (render.c) */
+    int32_t bright;         /* Helligkeit 40..127 (Strich normaler Intensitaet des Automaten) */
+    int32_t hz;             /* 50 oder 60 */
+    /* Bildlage (Kalibrierung), Ablenkeinheiten bzw. Promille */
+    int32_t size_x, size_y; /* halbe Breite, halbe Hoehe des Automatenbildes */
+    int32_t off_x, off_y;   /* Mitte des Bildes */
+    int32_t hud_scale;      /* Promille: Anzeigen (Punkte, Schild, Welle) zur Mitte hin */
+    int32_t hud_x, hud_y;   /* Anzeigen zusaetzlich verschoben */
+    /* Steuerung */
+    int32_t invert_y;       /* 1: Knueppel nach vorn = Nase runter (wie das Joch) */
+    int32_t sens;           /* Promille Ausschlag: 1000 = voller Weg des Knueppels ist voller Weg des Jochs */
+    /* Spiel */
+    int32_t pace;           /* steady_frames: 1 Tempo des Automaten, 2 ueberall 20,5/s, 0 wie der 6809 */
+    /* Gelernte Ruhelage und Reichweite des Knueppels (input.c), schreibt das Programm selbst */
+    int32_t cal_known;
+    int32_t cal_cx, cal_cy;
+    int32_t cal_minx, cal_maxx, cal_miny, cal_maxy;
+} vx_settings;
+
+extern vx_settings vx_set;
+
+void vx_settings_defaults(vx_settings *s);
+void vx_settings_apply_profile(vx_settings *s, int profile);
+int  vx_settings_load(void);           /* 1: Datei gelesen */
+int  vx_settings_load_from(const char *path);
+int  vx_settings_save(void);           /* 1: geschrieben */
+void vx_nvram_load(sw_machine *m);
+void vx_nvram_save_if_changed(sw_machine *m);
+
+/* ── Plattform (plat.c) ──────────────────────────────────────────────────── */
+uint32_t vx_now_ms(void);
+uint32_t vx_file_read(const char *path, uint8_t *dst, uint32_t max);    /* Bytes, 0 = Fehler */
+int      vx_file_write(const char *path, const uint8_t *src, uint32_t n); /* 1 = ok */
+uint8_t *vx_big_buffer(uint32_t bytes);  /* Zwischenpuffer fuer die ROM-Zips (PSRAM auf der UVMC2) */
+uint32_t vx_list_cycles(void);           /* Buszyklen der Kommandoliste dieses Bildes bis jetzt (Schaetzung am PC) */
+uint32_t vx_list_room(void);             /* Befehle, die noch in die Kommandoliste passen */
+
+/* ── ROMs (romload.c) ────────────────────────────────────────────────────── */
+/* 0 = vollstaendig; sonst steht in msg, was fehlt oder schiefging. */
+int vx_rom_load(sw_romset *rs, char *msg, int msgsize);
+
+/* ── Eingabe (input.c) ───────────────────────────────────────────────────── */
+typedef struct vx_input {
+    uint8_t buttons;        /* Knoepfe 1..4 als Bit 0..3, 1 = gedrueckt */
+    uint8_t pressed;        /* in diesem Bild neu gedrueckt */
+    int8_t  jx, jy;         /* Knueppel roh, -128..127 */
+    int16_t ax, ay;         /* kalibriert, -1024..1024 */
+    uint8_t adc_x, adc_y;   /* was das Joch des Automaten liefern wuerde */
+    uint8_t in0, in1;       /* Schalter des Automaten (aktiv LOW) */
+    uint8_t learning;       /* 1: Ruhelage wird gerade nachgefuehrt */
+} vx_input;
+
+extern vx_input vx_in;
+
+void vx_input_init(void);
+void vx_input_frame(int learn);          /* einmal je Bild nach dem Lesen der Knoepfe */
+void vx_input_to_machine(sw_machine *m); /* vor jedem Interrupt */
+int  vx_input_menu_combo(void);          /* 1: Knoepfe 3+4 lange genug gehalten -> Menue */
+
+/* ── Zeichnen (render.c) ─────────────────────────────────────────────────── */
+typedef struct vx_render_stats {
+    uint32_t strokes, skipped, clipped, budget_cut, list_full, avg_ops, cycles;
+} vx_render_stats;
+extern vx_render_stats vx_rstats;
+
+void vx_render_init(const sw_romset *rs);
+void vx_render_frame(const sw_machine *m);
+/* Ein Text in der Schrift des Automaten (Menue): x,y in Ablenkeinheiten (linke
+ * untere Ecke), size = Hoehe eines Buchstabens in Ablenkeinheiten. */
+void vx_text(int32_t x, int32_t y, int32_t size, int bright, const char *s);
+int32_t vx_text_width(int32_t size, const char *s);
+void vx_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int bright);
+/* AVG-Koordinaten (1/256) des Spielfelds in Ablenkeinheiten, wie das Bild sie zeichnet. */
+void vx_map(int32_t x256, int32_t y256, int hud, int32_t *dx, int32_t *dy);
+
+/* ── Menue (menu.c) ──────────────────────────────────────────────────────── */
+int  vx_menu_active(void);
+void vx_menu_open(sw_machine *m);
+void vx_menu_frame(sw_machine *m);       /* zeichnet und bedient; schliesst sich selbst */
+
+#endif

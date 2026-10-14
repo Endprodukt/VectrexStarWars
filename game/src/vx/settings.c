@@ -1,0 +1,177 @@
+/* settings.c - Einstellungen und NOVRAM auf der SD-Karte.
+ *
+ *   config/STARWARS.CFG   Einstellungen dieses Ports, Text "name wert" je Zeile
+ *   config/STARWARS.NV    das NOVRAM des Automaten (256 Byte, je 4 Bit): Optionen
+ *                         des Spiels, Buchhaltung, die besten drei Punktzahlen
+ *
+ * Fehlt ein Eintrag, gilt der Standard; unbekannte Eintraege werden ueberlesen.
+ * Die Strahlkalibrierung der Konsole (config/uvm2.cfg, Knoepfe 2+3 beim Start) ist
+ * Sache des Kits und steht nicht hier.
+ */
+#include "vx.h"
+
+#include <string.h>
+
+#include "game/game.h"
+
+vx_settings vx_set;
+
+#define CFG_PATH "config/STARWARS.CFG"
+#define NV_PATH  "config/STARWARS.NV"
+
+void vx_settings_apply_profile(vx_settings *s, int profile)
+{
+    switch (profile) {
+    case VX_PROF_ARCADE:        /* alles wie am Automaten: flackert, wo das Bild voll ist */
+        s->stars = VX_STARS_ALL; s->plane = VX_PLANE_ALL; s->shield = VX_SHIELD_GAUGE;
+        s->attract = VX_ATTRACT_FULL; s->budget = 0;
+        break;
+    case VX_PROF_BALANCED:      /* der Standard: was kaum fehlt, faellt weg */
+        s->stars = VX_STARS_HALF; s->plane = VX_PLANE_NOSE; s->shield = VX_SHIELD_NUMBER;
+        s->attract = VX_ATTRACT_SHORT; s->budget = 1;
+        break;
+    case VX_PROF_SMOOTH:        /* so ruhig wie moeglich */
+        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_NUMBER;
+        s->attract = VX_ATTRACT_SHORT; s->budget = 1;
+        break;
+    default:
+        return;
+    }
+    s->profile = profile;
+}
+
+void vx_settings_defaults(vx_settings *s)
+{
+    memset(s, 0, sizeof *s);
+    vx_settings_apply_profile(s, VX_PROF_BALANCED);
+    s->bright = 96;
+    s->hz = 50;
+    /* Das 4:3-Bild des Automaten quer ueber die sichere Breite des Kits (das
+     * 15500er-Quadrat, docs/12 des Kits), Hoehe im richtigen Verhaeltnis bei
+     * quadratischen Ablenkeinheiten: 3/4 der Breite. */
+    s->size_x = 15500;
+    s->size_y = 11625;
+    s->off_x = 0;
+    s->off_y = 0;
+    s->hud_scale = 1000;
+    s->invert_y = 0;
+    s->sens = 1000;
+    s->pace = 1;
+}
+
+/* ── Textdatei ───────────────────────────────────────────────────────────── */
+typedef struct field { const char *name; int32_t *v; int32_t lo, hi; } field;
+
+static int fields(vx_settings *s, field *f)
+{
+    int n = 0;
+#define F(nm, var, l, h) f[n].name = nm; f[n].v = &s->var; f[n].lo = l; f[n].hi = h; n++
+    F("profile", profile, 0, VX_PROF_N - 1);
+    F("stars", stars, 0, VX_STARS_N - 1);
+    F("plane", plane, 0, VX_PLANE_N - 1);
+    F("shield", shield, 0, VX_SHIELD_N - 1);
+    F("attract", attract, 0, VX_ATTRACT_N - 1);
+    F("budget", budget, 0, 1);
+    F("bright", bright, 20, 127);
+    F("hz", hz, 50, 60);
+    F("size_x", size_x, 4000, 24000);
+    F("size_y", size_y, 3000, 24000);
+    F("off_x", off_x, -8000, 8000);
+    F("off_y", off_y, -8000, 8000);
+    F("hud_scale", hud_scale, 500, 1200);
+    F("hud_x", hud_x, -6000, 6000);
+    F("hud_y", hud_y, -6000, 6000);
+    F("invert_y", invert_y, 0, 1);
+    F("sens", sens, 500, 2000);
+    F("pace", pace, 0, 2);
+    F("cal_known", cal_known, 0, 1);
+    F("cal_cx", cal_cx, -64, 64);
+    F("cal_cy", cal_cy, -64, 64);
+    F("cal_minx", cal_minx, -128, 0);
+    F("cal_maxx", cal_maxx, 0, 127);
+    F("cal_miny", cal_miny, -128, 0);
+    F("cal_maxy", cal_maxy, 0, 127);
+#undef F
+    return n;
+}
+
+static uint8_t s_buf[1024];
+
+int vx_settings_load(void) { return vx_settings_load_from(CFG_PATH); }
+
+int vx_settings_load_from(const char *path)
+{
+    uint32_t n = vx_file_read(path, s_buf, sizeof s_buf - 1);
+    if (!n) return 0;
+    s_buf[n] = 0;
+    field f[40];
+    int nf = fields(&vx_set, f);
+    char *p = (char *)s_buf;
+    while (*p) {
+        char *name = p;
+        while (*p && *p != ' ' && *p != '\n' && *p != '\r') p++;
+        int nlen = (int)(p - name);
+        while (*p == ' ') p++;
+        int neg = 0;
+        int32_t v = 0;
+        int digits = 0;
+        if (*p == '-') { neg = 1; p++; }
+        while (*p >= '0' && *p <= '9') { v = v * 10 + (*p - '0'); p++; digits++; }
+        if (neg) v = -v;
+        while (*p && *p != '\n') p++;
+        if (*p == '\n') p++;
+        if (!digits) continue;
+        for (int i = 0; i < nf; i++) {
+            if ((int)strlen(f[i].name) == nlen && !memcmp(f[i].name, name, (size_t)nlen)) {
+                if (v < f[i].lo) v = f[i].lo;
+                if (v > f[i].hi) v = f[i].hi;
+                *f[i].v = v;
+            }
+        }
+    }
+    /* Ein gewaehltes Profil bestimmt die Sparstufen; nur CUSTOM nimmt sie einzeln. */
+    if (vx_set.profile != VX_PROF_CUSTOM) vx_settings_apply_profile(&vx_set, vx_set.profile);
+    return 1;
+}
+
+static int put_int(char *d, int32_t v)
+{
+    char t[12];
+    int n = 0, k = 0;
+    uint32_t u = v < 0 ? (uint32_t)-v : (uint32_t)v;
+    do { t[n++] = (char)('0' + u % 10); u /= 10; } while (u);
+    if (v < 0) d[k++] = '-';
+    while (n) d[k++] = t[--n];
+    return k;
+}
+
+int vx_settings_save(void)
+{
+    field f[40];
+    int nf = fields(&vx_set, f);
+    int p = 0;
+    for (int i = 0; i < nf && p < (int)sizeof s_buf - 40; i++) {
+        for (const char *c = f[i].name; *c; c++) s_buf[p++] = (uint8_t)*c;
+        s_buf[p++] = ' ';
+        p += put_int((char *)s_buf + p, *f[i].v);
+        s_buf[p++] = '\n';
+    }
+    return vx_file_write(CFG_PATH, s_buf, (uint32_t)p);
+}
+
+/* ── NOVRAM ──────────────────────────────────────────────────────────────── */
+static uint32_t s_nv_saved;
+
+void vx_nvram_load(sw_machine *m)
+{
+    uint8_t nv[256];
+    if (vx_file_read(NV_PATH, nv, sizeof nv) == sizeof nv) memcpy(m->nvstore, nv, sizeof nv);
+    s_nv_saved = m->nv_stores;
+}
+
+void vx_nvram_save_if_changed(sw_machine *m)
+{
+    if (m->nv_stores == s_nv_saved) return;
+    s_nv_saved = m->nv_stores;
+    vx_file_write(NV_PATH, m->nvstore, sizeof m->nvstore);
+}
