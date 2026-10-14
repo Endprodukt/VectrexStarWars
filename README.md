@@ -28,7 +28,7 @@ roms/starwars.zip      der eigene MAME-Satz (starwars1; auch starwars1.zip + sta
 Ton: ueber die Audio-Buchse der UVMC2 (Kopfhoerer oder Verstaerker); im Menue unter GAME OPTIONS SOUND und VOLUME.
 
 Profile: **ARCADE** (alles wie am Automaten, flackert), **BALANCED** (Standard: halbe Sterne, Nase und Kanonen
-aus, Schild als Zahl, gekuerzter Attract, Graben einfacher, Catwalks massiv, Budget-Limit), **SMOOTH** (noch
+aus, Schild als Zahl, gekuerzter Attract, Graben einfacher, Catwalks massiv, Tiefe durch Helligkeit, Budget-Limit), **SMOOTH** (noch
 weniger). Jede Stufe einzeln unter GRAPHICS. Bildlage **VERTICAL**
 (Vectrex steht, Bild unverzerrt, die Hoehe fuellt den Schirm, links und rechts etwas weniger Sicht) oder
 **HORIZONTAL** (gedreht, Vectrex auf der Seite), je mit eigener Kalibrierung unter SCREEN CALIBRATION.

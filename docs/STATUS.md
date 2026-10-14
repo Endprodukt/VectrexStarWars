@@ -17,6 +17,9 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
   Zeilen, Perspektive, Blenden), Anleitung auf drei Seiten zu zwei Punkten, jeder achte Stern; keine Muenzen,
   keine Testpunkte in den Ecken.
 - Explosion des Todessterns auf hoechstens 8 Kreise je Bild (statt bis 63).
+- **Tiefe durch Helligkeit** (DEPTH SHADING): Objekte in drei Stufen nach ihrer Groesse auf dem Schirm im
+  vorigen Bild (nah = hell), die langen Grabenlinien in drei Stuecken zum Fluchtpunkt hin dunkler, Sterne
+  gedimmt; die Catwalks stuft das Spiel selbst ab. Kostet rund 10 % (Z-Wechsel, geteilte Linien).
 - Farbe 0 (schwarz am Automaten) ist unsichtbar: zerstoerte Bunker und Turmspitzen verschwinden.
 - Knueppel selbstkalibrierend, INVERT Y unter CONTROLS; Menue Knopf 1 im Attract / Knoepfe 3+4.
 - SD-Karte: `Star Wars.um2` (150 MHz) und `Star Wars 300.um2`. Image 514 KB von rund 520; Kommandoliste 12288.
@@ -30,15 +33,17 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 | Anleitung (08, zwei Punkte je Seite) | 19k | 47k | 29 % |
 | Highscores (0C), Auswahl (0E) | 35k | 36k | immer (~42 Bilder/s) |
 | Initialen (3A) | 29k | 33k | 32 % |
-| Weltraum (20) | 18k | 31k | 2 % |
-| Oberflaeche (26) | 19k | 33k | 3 % |
-| Graben Welle 1 (30) | 21,6k | 38k | 6 % |
-| Graben Welle 4 mit Catwalks (30) | 30k | 45k | 47 % |
+| Weltraum (20) | 20k | 33k | 2 % |
+| Oberflaeche (26) | 22k | 35k | 3 % |
+| Graben Welle 1 (30) | 23k | 40k | 9 % |
+| Graben Welle 4 mit Catwalks (30) | 32k | 47k | 52 % |
+| Initialen (3A) | 30k | 35k | 58 % |
 
 ## Bekannte Grenzen und offene Fragen
 
 - Am Geraet noch offen: die Rechenzeit von sb_flush (Sortierung) auf Kern 0, der Klang an der Buchse, ob
-  die Catwalk-Verdeckung auf der Roehre so aussieht wie im Simulator.
+  die Catwalk-Verdeckung und die drei Helligkeitsstufen auf der Roehre so wirken wie im Simulator
+  (Verhaeltnis 1,5: 256/168/112; die ferne Stufe bei BRIGHTNESS 96 ist 42).
 - 300 MHz: im Kit "auf einer Konsole erprobt, freiwillig"; der Kern laeuft dann mit 1,30 V, ausserhalb der
   Spezifikation des RP2350 (150 MHz), mehr Waerme und Strom aus dem Modulschacht. Nur nehmen, wenn 150 nicht
   reichen.

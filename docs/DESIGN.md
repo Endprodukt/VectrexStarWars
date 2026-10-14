@@ -150,3 +150,10 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
 - Anleitung: drei Seiten zu zwei Punkten (bis 630 Striche, 47k Zyklen): Vorgabe. Lauftext-Fenster 300 -> 320
   (340 waren 4 Zeilen und 42k). Attract: jeder achte Stern. Testpunkte (VJINIT, Tag INIT) weg.
 - TRENCH DETAIL SIMPLE: an Wandpaneelen und Geschuetzen Striche unter 2 AVG-Einheiten weg (Graben 29,4k -> 25,1k).
+- **Tiefe durch Helligkeit** (Wunsch 2026-10-14, "ueberall gleich hell"): der Renderer kennt keine Entfernung,
+  aber die Ausdehnung jedes Tags auf dem Schirm im vorigen Bild (bt_ent.ext, aus der Umgrenzung der Striche):
+  ab 4000 Einheiten hell, ab 1600 mittel (168/256), darunter fern (112/256) - Stufen im Verhaeltnis 1,5. Gilt
+  fuer OBJECT, SHOT, XPLD, PANEL und den Todesstern im Anflug (DSTAR 3). Die langen Grabenlinien (TRENCH 0-8)
+  werden in drei Stuecke geteilt, das Ende naeher am Fluchtpunkt (Bildmitte des Spiels, VGOFFY) dunkler.
+  Sterne fest 160/256. Kosten: Weltraum 18,0k -> 20,2k, Graben 21,6k -> 23,4k (jeder Z-Wechsel ~58 Zyklen,
+  die geteilten Linien 16 Striche). Ausgabe nach Helligkeit gruppiert gemessen und verworfen (Graben 24,6k).
