@@ -129,3 +129,24 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
 - Ton: sw/sound (aus dem Pi-Port, ganzzahlig, ohne 6809), 32 kHz, je Interrupt 6144 Takte der Platine; POKEY mit
   bitgepacktem 17-Bit-Zaehler, Resten statt 64-Bit-Modulo, stumme Kanaele in einem Schritt (am PC: Ton kostet
   ~260 ms je 180 s Spiel). Pegel 3x MAME-Mischung.
+
+## Dritter Durchgang (2026-10-14, nach dem zweiten Test; 150 MHz reichen)
+
+- **Strichpuffer** (render.c, sb_flush): Striche werden je Bild gesammelt (SB_MAX 1024, 14 Byte je Strich,
+  Tag-Index fuer das Budget), dann verdeckt, zu Zuegen gefasst und gierig geordnet: Suche nach dem naechsten
+  Anfang oder Ende ueber ein Gitter von 2048 Einheiten (Ring um die Zelle des Stifts, ein Ring Nachsehen).
+  Gemessen mit host_cost.c: SW_SORT=1 (gierig, O(n^2)) = SW_SORT=5 (Gitter); Zickzack in Baendern
+  (SW_SORT=4) und Zellensortierung (SW_SORT=2) brachten nichts. Gewinn: Spruenge ueber 24 Einheiten kosten
+  im SDK eine Neuzentrierung (~211 Zyklen, PCR 66 -> 22 auf der Highscore-Seite), und Zuege, die sich
+  beruehren, brauchen keinen Sprung (chained 175 -> 295). Platz: Kommandoliste 16384 -> 12288.
+- **Catwalks** (Modell TDSWFF: dreiseitiges Prisma von der Wand zur Mitte, PANEL-Tags 2/3) massiv: konvexe
+  Huelle der 8 Ecken, Cyrus-Beck-Schnitt fuer TRENCH- und PANEL-Striche; ein Catwalk verdeckt nur spaeter
+  gezeichnete (pnvw: nah nach fern). Kosten im Catwalk-Graben 32,2k -> 30,4k (das Verdeckte faellt weg).
+- **Farbe 0**: das Spiel zeichnet zerstoerte Bunker und Turmspitzen mit VGCOFF (Farbe 0 = schwarz), der
+  Renderer kannte keine Farben. Jetzt unsichtbar.
+- **Explosion des Todessterns**: dcircl/dring rufen VJBCR2 (28 Striche) bis 63-mal je Bild; der Renderer zaehlt
+  die Aufrufe im Abschnitt vorab (xp_plan) und laesst jeden n-ten zu, hoechstens 8. VJBCR2 endet mit SCAL
+  VGSCAL und CNTR, das wird beim Weglassen nachgebildet.
+- Anleitung: drei Seiten zu zwei Punkten (bis 630 Striche, 47k Zyklen): Vorgabe. Lauftext-Fenster 300 -> 320
+  (340 waren 4 Zeilen und 42k). Attract: jeder achte Stern. Testpunkte (VJINIT, Tag INIT) weg.
+- TRENCH DETAIL SIMPLE: an Wandpaneelen und Geschuetzen Striche unter 2 AVG-Einheiten weg (Graben 29,4k -> 25,1k).

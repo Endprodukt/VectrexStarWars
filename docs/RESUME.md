@@ -36,9 +36,13 @@ while f<9000:
 open('../shots/play.txt','w').write(';'.join(p))"
 ```
 
-Weitere Schalter: `SW_SET="profile 0,orient 1"` (Einstellungen wie in der Datei), `SW_TAGDUMP=bild,...`
-(Striche je Tag), `SW_REGDUMP=bild` (Zyklen je VIA-Register, nur sw_cost), `SW_CSV=1` (eine Zeile je Bild),
-`SW_RCDUMP=runde` (Routinen-Cache der Schrift).
+Weitere Schalter: `SW_SET="profile 0,orient 1"` (Einstellungen wie in der Datei; ein Profil ueberschreibt
+seine Stufen, also `profile 3,...` fuer Einzelwerte), `SW_TAGDUMP=bild,...` (Striche je Tag), `SW_REGDUMP=bild`
+(Zyklen je VIA-Register, nur sw_cost), `SW_CSV=1` (eine Zeile je Bild), `SW_RCDUMP=runde` (Routinen-Cache der
+Schrift), `SW_MODELDUMP=id,...` (Objektmodelle), `SW_FORCEPHASE=bild,phase` (z. B. `2700,0x11`: Explosion des
+Todessterns im Flug), `SW_FORCERAM=bild,adresse,wert` (z. B. `2560,0x4B15,4`: Welle 4 vor dem Graben, dann
+kommen Catwalks), `SW_SORT=0..5` (nur sw_cost: Sortier-Experimente; der Renderer sortiert selbst),
+`SW_WAV=datei` (Ton mitschreiben).
 
 ## Auf die Karte
 

@@ -20,9 +20,9 @@ Lies zuerst `docs/STATUS.md` (Stand, Fehler, Aufgaben), dann `docs/RESUME.md` (s
 - Strahlbudget in BUSZYKLEN: 30000 je 50-Hz-Bild. Gemessen: rund 46 Zyklen je Rampe, die Laenge zaehlt kaum; ein
   Textstrich kostet mit seinem Sprung rund 80. Nach jeder Aenderung am Zeichnen `mingw32-make cost` und ein Lauf von
   `build/sw_cost.exe` (Attract und gespieltes Skript, docs/RESUME.md). `dropped` muss 0 bleiben.
-- RAM: das Image liegt ganz im SRAM (Grenze rund 512 KB). Stand 2026-10-14: 507 KB (`arm-none-eabi-size
-  build_uvm2/pico/starwars.elf`) - es ist VOLL. Die Kommandoliste hat 16384 Befehle. Neue grosse Felder nur mit Ersatz
-  (PSRAM ueber den ungecachten Alias, siehe plat.c).
+- RAM: das Image liegt ganz im SRAM (520 KB). Stand 2026-10-14: 514 KB (`arm-none-eabi-size
+  build_uvm2/pico/starwars.elf`) - es ist VOLL. Die Kommandoliste hat 12288 Befehle, der Strichpuffer 1024 Striche
+  (render.c). Neue grosse Felder nur mit Ersatz (PSRAM ueber den ungecachten Alias, siehe plat.c).
 - Nie Inhalt weglassen, um Budget zu sparen (Vorgabe 2026-10-14): nur Sterne und Truemmer duerfen fallen.
 - Kern-Stack 4 KB: grosse Felder `static` (`-fstack-usage`, groesster Rahmen 384 Byte).
 - Quellen mit Edit/Write bearbeiten, nicht per Shell-Heredoc: Backslashes (`\n`) gehen dabei kaputt (mehrfach passiert).

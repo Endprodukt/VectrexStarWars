@@ -16,7 +16,7 @@ roms/starwars.zip      der eigene MAME-Satz (starwars1; auch starwars1.zip + sta
 
 | | |
 |---|---|
-| Knueppel | Fadenkreuz (hoch = hoch; im Menue umkehrbar). Mitte und Reichweite lernt das Spiel selbst |
+| Knueppel | Fadenkreuz (hoch = hoch; umkehren: CONTROLS, INVERT Y). Mitte und Reichweite lernt das Spiel selbst |
 | Knoepfe 1-4 | Feuer (am Automaten: linker Abzug, linker Daumen, rechter Daumen, rechter Abzug) |
 | Attract: Knopf 2, 3 oder 4 | Spiel starten (Free Play) |
 | Attract: Knopf 1 | Optionsmenue |
@@ -28,7 +28,8 @@ roms/starwars.zip      der eigene MAME-Satz (starwars1; auch starwars1.zip + sta
 Ton: ueber die Audio-Buchse der UVMC2 (Kopfhoerer oder Verstaerker); im Menue unter GAME OPTIONS SOUND und VOLUME.
 
 Profile: **ARCADE** (alles wie am Automaten, flackert), **BALANCED** (Standard: halbe Sterne, Nase und Kanonen
-aus, Schild als Zahl, gekuerzter Attract, Budget-Limit), **SMOOTH** (noch weniger). Bildlage **VERTICAL**
+aus, Schild als Zahl, gekuerzter Attract, Graben einfacher, Catwalks massiv, Budget-Limit), **SMOOTH** (noch
+weniger). Jede Stufe einzeln unter GRAPHICS. Bildlage **VERTICAL**
 (Vectrex steht, Bild unverzerrt, die Hoehe fuellt den Schirm, links und rechts etwas weniger Sicht) oder
 **HORIZONTAL** (gedreht, Vectrex auf der Seite), je mit eigener Kalibrierung unter SCREEN CALIBRATION.
 
