@@ -494,6 +494,13 @@ static int tag_hidden(unsigned tag, int *hud)
     unsigned sec = SW_TAG_SECTION(tag), key = tag & 0x3ff;
     *hud = sec == SW_TAG_SCORE || sec == SW_TAG_COIN;
     s_dim = 256;
+    /* Muenzen gibt es nicht, das Spiel laeuft immer als Free Play (main.c): alles ueber
+     * Muenzen und Credits faellt immer weg, auch im Profil ARCADE (Vorgabe des Besitzers
+     * 2026-10-14). VWCOIN: INSERT COINS (INS), der Preis (FRE..FRE+3), die Credits (CRD,
+     * CRD+1 und ihre Zahl, SW_TAG_COIN). PULL TRIGGER TO START und GAME OVER bleiben. */
+    if (sec == SW_TAG_COIN) return 1;
+    if (sec == SW_TAG_MESS && (key == SW_MS_INS || (key >= SW_MS_FRE && key <= SW_MS_FRE + 3) ||
+                               key == SW_MS_CRD || key == SW_MS_CRD + 1)) return 1;
     if (s_short) {
         if ((sec == SW_TAG_SCORE || sec == SW_TAG_COIN) && (phase_attract() || phase_hiscore())) return 1;
         if (phase_hiscore() && sec == SW_TAG_MESS && key <= SW_MS_CRD + 1) return 1;   /* Copyright, GAME OVER, Muenzen, Credits, PULL TRIGGER */
@@ -501,6 +508,9 @@ static int tag_hidden(unsigned tag, int *hud)
          * die Plaetze 1-5 und 6-10 wechseln sich ab (HS_PAGE Bilder je Haelfte). */
         if (phase_hiscore() && sec == SW_TAG_HISCORE && key < 0x3fe && ((key >> 2) / 5) != (unsigned)((s_hs_t / HS_PAGE) & 1)) return 1;
         if (phase_ins() && sec == SW_TAG_MESS && key >= INS_ITEM[0] && key < ins_first_shown()) return 1;
+        /* Titel (FLIGHT INSTRUCTIONS TO RED FIVE) und PULL TRIGGER TO START weg: der laengste
+         * Punkt (2., vier Zeilen) allein sind rund 360 Striche, mehr passt nicht ruhig. */
+        if (phase_ins() && sec == SW_TAG_MESS && (key == SW_MS_FLI || key == SW_MS_STR)) return 1;
         /* die Schildzahl in Punkt 1 ("FOR 6 COLLISIONS") ist eine Meldung fuer sich (FLZ + 1) */
         if (phase_ins() && sec == SW_TAG_MESS && key == SW_MS_FLZ + 1 && ins_first_shown() > INS_ITEM[0]) return 1;
         if (phase_banner() && s_crawl_seen) {

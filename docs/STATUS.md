@@ -13,6 +13,9 @@ Stand: 2026-10-14. Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermach
   verschiebbar; Testbild mit Rand, Kreis, Mittelkreuz und Musteranzeigen.
 - Knueppel selbstkalibrierend (Ruhelage, Reichweite, gespeichert), Y umkehrbar, Empfindlichkeit, neu lernen.
 - Menue: Knopf 1 im Attract, Knoepfe 3+4 jederzeit.
+- Immer Free Play; Muenz- und Credit-Anzeigen sind immer ausgeblendet.
+- Attract gekuerzt (SHORT): Highscores nur Titel + Tabelle (1-5 / 6-10 im Wechsel), Banner ohne Score/Wave,
+  Logo blendet beim Lauftext aus, Sterne dahinter weg, Anleitung Punkt fuer Punkt.
 - Einstellungen `config/STARWARS.CFG`, NOVRAM `config/STARWARS.NV` (geschrieben nur im Attract).
 - Diagnose im Kit-HUD (Knoepfe 1+4 zwei Sekunden): S Striche, B weggelassene Tags, L volle Liste, P Phase.
 - Image 455 KB von rund 500 KB; Kommandoliste 20480 Befehle.

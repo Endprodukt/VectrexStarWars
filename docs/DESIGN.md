@@ -89,7 +89,11 @@ nicht. Abbildung: `size_x` = halbe Breite des Automatenbildes, `size_y` = halbe 
   Punkte/Welle weg. Titel und zehn Zeilen sind ~540 Striche: Plaetze 1-5 und 6-10 wechseln alle 3 s.
 - STAR-WARS-Bild: Punkte und Welle weg (alle Attract-Phasen). Sobald Lauftext steht: Logo blendet in 0,8 s aus,
   Sterne weg.
-- Anleitung (FLIGHT INSTRUCTIONS): Titel und nur der neueste der fuenf Punkte (alle zusammen ~1550 Striche).
+- Anleitung (FLIGHT INSTRUCTIONS): nur der neueste der fuenf Punkte, ohne Titel und ohne PULL TRIGGER TO START
+  (alle zusammen ~1550 Striche; zwei Seiten zu 2-3 Punkten waeren 650-740 Striche, doppelt zu viel; der laengste
+  Punkt allein ~360). Gewuenscht waren zwei Seiten "oder was sinnvoll ist, damit es nicht flackert" (2026-10-14).
+- Muenzen: alles ueber Muenzen und Credits (INSERT COINS, Preis, Credits) faellt IMMER weg, auch im Profil ARCADE;
+  das Spiel laeuft immer als Free Play (Vorgabe 2026-10-14).
 
 ### Steuerung
 
