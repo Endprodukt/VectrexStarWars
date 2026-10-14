@@ -19,7 +19,7 @@ PITREX_INC  ?= $(UVMC2_KIT)/sdk/pitrex-sim/include
 AAE_DIR     ?= $(UVMC2_KIT)/third_party/aae
 
 # Das Spiel: der von Hand nach C portierte Automat (src/sw, aus Star Wars Enhanced) und der Vectrex-Teil (src/vx).
-SW_SRCS      = $(wildcard src/sw/core/*.c src/sw/avg/*.c src/sw/mbox/*.c src/sw/game/*.c)
+SW_SRCS      = $(wildcard src/sw/core/*.c src/sw/avg/*.c src/sw/mbox/*.c src/sw/game/*.c src/sw/sound/*.c)
 VX_SRCS      = src/vx/main.c src/vx/render.c src/vx/input.c src/vx/menu.c src/vx/settings.c src/vx/romload.c
 ZIP_SRCS     = $(AAE_DIR)/romzip.c $(AAE_DIR)/puff.c   # romzip.c bindet junzip.c ein (ohne stdio auf der Cartridge)
 VPY_SRCS     = $(VPY_C_SDK)/vpy.c
@@ -79,9 +79,10 @@ UVM2_PSRAM_START = 1
 UVM2_CFLAGS += -DUVM2_ROMZIP_MAX=256u -DVPY_SB_MAX=64
 
 # Die Kommandoliste: 2 Puffer je Kapazitaet * 3 Byte. Gemessen (make cost, Profil ARCADE): bis 20931 Befehle im Bild
-# (Anleitungsseite, rund 1650 Striche). Mehr als passt, laesst der Renderer weg (src/vx/render.c, vx_rstats.list_full),
+# (Anleitungsseite ungekuerzt, rund 1650 Striche); im Spiel hoechstens rund 14500, BALANCED unter 10000. Seit dem Ton
+# (2026-10-14) 16384 statt 20480, sonst passt das Image nicht. Mehr als passt, laesst der Renderer weg (src/vx/render.c, vx_rstats.list_full),
 # statt dass das SDK mitten im Strich abschneidet (uvm2_stats.dropped muss 0 bleiben).
-UVM2_CMD_CAPACITY = 20480
+UVM2_CMD_CAPACITY = 16384
 UVM2_PIO_STREAM ?= 1
 UVM2_HZ ?= 50
 
@@ -89,14 +90,19 @@ include $(UVM2_SDK)/uvm2.mk
 
 # DIE SD-KARTE, fertig zum Kopieren: build_uvm2/sd/ enthaelt das Image unter seinem Namen fuer das Menue der UVMC2.
 # Die ROMs (roms/starwars.zip aus dem eigenen MAME-Satz) legt man selbst dazu.
+# Zwei Images: das normale (Kern mit dem Takt, den die Firmware laesst, 150 MHz) und eines mit 300 MHz
+# (UVM2_SYS_MHZ, im Kit "auf einer Konsole erprobt, freiwillig"; dort brauchte Star Wars ueber AAE ~12 statt
+# ~22-25 ms je Bild). Spiel, Ton und Liste bauen auf Kern 0; ob 150 MHz reichen, zeigt erst die Konsole (HUD: F).
 SD_NAME = Star Wars
 sd: uvm2
+	$(MAKE) uvm2 UVM2_BUILD=build_uvm2_300 UVM2_SYS_MHZ=300 < /dev/null
 	rm -rf build_uvm2/sd
 	mkdir -p build_uvm2/sd/roms
 	cp build_uvm2/$(UVM2_NAME).um2 "build_uvm2/sd/$(SD_NAME).um2"
+	cp build_uvm2_300/$(UVM2_NAME).um2 "build_uvm2/sd/$(SD_NAME) 300.um2"
 	@echo "=== SD-Karte: build_uvm2/sd/ (in die Wurzel der Karte kopieren; roms/starwars.zip aus dem eigenen MAME-Satz dazulegen) ==="
 
 clean:
-	rm -rf build build_uvm2
+	rm -rf build build_uvm2 build_uvm2_300
 
 .PHONY: host cost sd clean

@@ -69,6 +69,9 @@ typedef struct vx_settings {
     int32_t sens;           /* Promille Ausschlag: 1000 = voller Weg des Knueppels ist voller Weg des Jochs */
     /* Spiel */
     int32_t pace;           /* steady_frames: 1 Tempo des Automaten, 2 ueberall 20,5/s, 0 wie der 6809 */
+    /* Ton (Soundplatine in C, ueber die Buchse der UVMC2) */
+    int32_t sound;          /* 0 aus, 1 an */
+    int32_t volume;         /* 0..256 */
     /* Gelernte Ruhelage und Reichweite des Knueppels (input.c), schreibt das Programm selbst */
     int32_t cal_known;
     int32_t cal_cx, cal_cy;
@@ -93,6 +96,9 @@ uint32_t vx_now_ms(void);
 uint32_t vx_file_read(const char *path, uint8_t *dst, uint32_t max);    /* Bytes, 0 = Fehler */
 int      vx_file_write(const char *path, const uint8_t *src, uint32_t n); /* 1 = ok */
 uint8_t *vx_big_buffer(uint32_t bytes);  /* Zwischenpuffer fuer die ROM-Zips (PSRAM auf der UVMC2) */
+int      vx_audio_init(void);           /* 1: es gibt einen Ausgang (die Buchse der UVMC2) */
+int      vx_audio_space(void);          /* Samples (32 kHz, mono), die der Ausgang jetzt nehmen will */
+void     vx_audio_write(const int16_t *s, int n);
 uint32_t vx_list_cycles(void);           /* Buszyklen der Kommandoliste dieses Bildes bis jetzt (Schaetzung am PC) */
 uint32_t vx_list_room(void);             /* Befehle, die noch in die Kommandoliste passen */
 

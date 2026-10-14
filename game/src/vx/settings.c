@@ -66,6 +66,8 @@ void vx_settings_defaults(vx_settings *s)
     s->invert_y = 0;
     s->sens = 1000;
     s->pace = 1;
+    s->sound = 1;
+    s->volume = 192;
 }
 
 /* ── Textdatei ───────────────────────────────────────────────────────────── */
@@ -105,6 +107,8 @@ static int fields(vx_settings *s, field *f)
     F("invert_y", invert_y, 0, 1);
     F("sens", sens, 500, 2000);
     F("pace", pace, 0, 2);
+    F("sound", sound, 0, 1);
+    F("volume", volume, 0, 256);
     F("cal_known", cal_known, 0, 1);
     F("cal_cx", cal_cx, -64, 64);
     F("cal_cy", cal_cy, -64, 64);

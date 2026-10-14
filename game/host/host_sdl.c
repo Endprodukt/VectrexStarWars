@@ -237,6 +237,31 @@ void v_directDraw32(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t br)
 
 void v_setColour(uint32_t rgb) { (void)rgb; }
 
+/* Ton ueber SDL (32 kHz mono); ohne Fenster nichts (dann nur SW_WAV, host_plat.c). */
+static SDL_AudioDeviceID s_adev;
+int sw_host_audio_open(void)
+{
+    if (s_headless || getenv("SW_MUTE")) return 0;
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) return 0;
+    SDL_AudioSpec want, have;
+    SDL_zero(want);
+    want.freq = 32000; want.format = AUDIO_S16SYS; want.channels = 1; want.samples = 512;
+    s_adev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    if (!s_adev) return 0;
+    SDL_PauseAudioDevice(s_adev, 0);
+    return 1;
+}
+int sw_host_audio_space(void)
+{
+    if (!s_adev) return 0;
+    const int queued = (int)(SDL_GetQueuedAudioSize(s_adev) / 2);
+    return queued < 1600 ? 1600 - queued : 0;       /* 50 ms vorhalten, wie der Treiber der Buchse */
+}
+void sw_host_audio_write(const int16_t *s, int n)
+{
+    if (s_adev) SDL_QueueAudio(s_adev, s, (Uint32)n * 2u);
+}
+
 uint32_t vx_list_cycles(void) { return s_est; }
 uint8_t vx_dbg_phase;
 

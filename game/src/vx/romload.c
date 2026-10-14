@@ -6,8 +6,9 @@
  * Zips spielen keine Rolle, ein gemischter MAME-Satz (starwars.zip mit
  * starwars1/136021.114.1f darin) geht ebenso wie ein geteilter.
  *
- * Gebraucht werden nur die Programm-ROMs und das Vektor-ROM: das Spiel laeuft in C,
- * die Math Box ist C-Code aus dem veroeffentlichten Mikrocode, Ton gibt es noch nicht.
+ * Gebraucht werden die Programm-ROMs, das Vektor-ROM und die Sound-ROMs (Tabellen,
+ * Musik, Sprachdaten des Soundprogramms in C): das Spiel laeuft in C, die Math Box ist
+ * C-Code aus dem veroeffentlichten Mikrocode.
  * Entpackt wird mit junzip/puff aus dem Kit (third_party/aae), aus dem Speicher.
  */
 #include "vx.h"
@@ -16,7 +17,7 @@
 
 #include "junzip.h"
 
-enum dest { D_MAIN0, D_MAIN, D_VROM };
+enum dest { D_MAIN0, D_MAIN, D_VROM, D_SOUND };
 
 typedef struct rom_entry {
     const char *name;     /* MAMEs Name, nur fuer Meldungen */
@@ -35,6 +36,8 @@ static const rom_entry ROMS[] = {
     { "136021.104.1KL", 0x7e406703, 0x2000, D_MAIN,  0xc000 },
     { "136021.206.1M",  0xc7e51237, 0x2000, D_MAIN,  0xe000 },
     { "136021-105.1L",  0x538e7d2f, 0x1000, D_VROM,  0x0000 },
+    { "136021-107.1JK", 0xdbf3aea2, 0x2000, D_SOUND, 0x0000 },
+    { "136021-208.1H",  0xe38070a8, 0x2000, D_SOUND, 0x2000 },
 };
 #define NROMS ((int)(sizeof ROMS / sizeof ROMS[0]))
 #define ALL_FOUND ((1u << NROMS) - 1u)
@@ -102,6 +105,9 @@ static void place(sw_romset *rs, int i, const uint8_t *data)
         break;
     case D_VROM:
         memcpy(rs->vrom, data, e->size);
+        break;
+    case D_SOUND:
+        memcpy(rs->sound + e->offset, data, e->size);
         break;
     }
     rs->found |= 1u << i;

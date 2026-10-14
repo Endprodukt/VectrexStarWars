@@ -41,6 +41,50 @@ int vx_file_write(const char *path, const uint8_t *src, uint32_t n)
     return w == n;
 }
 
+/* Ton am PC: SW_WAV=datei.wav schreibt alles mit (auch ohne Fenster), so laesst er sich ohne
+ * Lautsprecher pruefen. Der Simulator spielt ausserdem ueber SDL (host_sdl.c, sw_host_audio_*);
+ * die Kostenmessung hat keinen Ausgang. */
+static FILE *s_wav;
+static uint32_t s_wav_n;
+static void wav_close(void)
+{
+    if (!s_wav) return;
+    const uint32_t bytes = s_wav_n * 2u, rate = 32000u, br = rate * 2u;
+    uint8_t h[44] = { 'R','I','F','F', 0,0,0,0, 'W','A','V','E', 'f','m','t',' ', 16,0,0,0, 1,0, 1,0, 0,0,0,0, 0,0,0,0, 2,0, 16,0, 'd','a','t','a', 0,0,0,0 };
+    const uint32_t riff = 36u + bytes;
+    memcpy(h + 4, &riff, 4); memcpy(h + 24, &rate, 4); memcpy(h + 28, &br, 4); memcpy(h + 40, &bytes, 4);
+    fseek(s_wav, 0, SEEK_SET);
+    fwrite(h, 1, 44, s_wav);
+    fclose(s_wav);
+    s_wav = NULL;
+}
+
+__attribute__((weak)) int sw_host_audio_open(void) { return 0; }
+__attribute__((weak)) int sw_host_audio_space(void) { return 0; }
+__attribute__((weak)) void sw_host_audio_write(const int16_t *s, int n) { (void)s; (void)n; }
+
+int vx_audio_init(void)
+{
+    if (getenv("SW_WAV")) {
+        s_wav = fopen(getenv("SW_WAV"), "wb");
+        if (s_wav) { uint8_t z[44] = { 0 }; fwrite(z, 1, 44, s_wav); atexit(wav_close); }
+    }
+    return sw_host_audio_open() || s_wav;
+}
+
+int vx_audio_space(void)
+{
+    /* mit WAV ohne Fenster: im Takt des Spiels, 640 Samples je 50-Hz-Bild */
+    int sp = sw_host_audio_space();
+    return s_wav && sp == 0 ? 640 : sp;
+}
+
+void vx_audio_write(const int16_t *s, int n)
+{
+    if (s_wav) { fwrite(s, 2, (size_t)n, s_wav); s_wav_n += (uint32_t)n; }
+    sw_host_audio_write(s, n);
+}
+
 uint8_t *vx_big_buffer(uint32_t bytes)
 {
     static uint8_t *b;

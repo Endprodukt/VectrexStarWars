@@ -5,3 +5,4 @@ game/build/
 game/build_uvm2/
 *.png
 *.um2
+game/build_uvm2_300/

@@ -23,12 +23,13 @@
  * Daten). Der Pi-Port hielt den ganzen Adressraum der Haupt-CPU ab 0 (72 KB, davon
  * 24 KB unbenutzt unter 0x6000), dazu Sound-ROMs und PROMs. Hier nur, was das
  * Spielprogramm in C liest: Programm-ROM ab 0x6000 (Seite 1 von ROM 0 bei 0x10000)
- * und das Vektor-ROM. Zugriff ueber SW_ROMB, nie ueber main[] direkt. Laden:
+ * und das Vektor-ROM, dazu die beiden Sound-ROMs (Soundprogramm in C, Sprache). Zugriff ueber SW_ROMB, nie ueber main[] direkt. Laden:
  * src/vx/romload.c (CRC wie im Pi-Port). */
 #define SW_ROM_BASE 0x6000u
 typedef struct sw_romset {
     uint8_t main[0x12000 - SW_ROM_BASE]; /* 6000-FFFF; 0x10000-0x11FFF = ROM 0 page 1 */
     uint8_t vrom[0x1000];    /* vector ROM, at 0x3000 in the main space */
+    uint8_t sound[0x4000];   /* (Vectrex-Port) sound ROMs 107 and 208: 4000-7FFF of the sound CPU, mirrored at C000 */
     uint32_t found;          /* bit per entry of the ROM table */
 } sw_romset;
 

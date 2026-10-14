@@ -41,7 +41,7 @@ enum {
     /* SCREEN */
     L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_WIN_X, L_HUD_SX, L_HUD_SY, L_HUD_X, L_HUD_Y, L_SCREEN_RESET,
     /* GAME */
-    L_OPT_BONUS, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_MUSIC,
+    L_OPT_BONUS, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_MUSIC, L_SOUND, L_VOLUME,
     L_BACK
 };
 
@@ -52,7 +52,7 @@ static const page PAGES[P_N] = {
     { "GRAPHICS", { L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_BUDGET, L_BRIGHT, L_HZ, L_PACE, L_BACK } },
     { "CONTROLS", { L_INVERT, L_SENS, L_RECAL, L_BACK } },
     { "SCREEN",   { L_ORIENT, L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_WIN_X, L_HUD_SX, L_HUD_SY, L_HUD_X, L_HUD_Y, L_SCREEN_RESET, L_BACK } },
-    { "GAME",     { L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_BONUS, L_OPT_MUSIC, L_BACK } },
+    { "GAME",     { L_SOUND, L_VOLUME, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_BONUS, L_OPT_MUSIC, L_BACK } },
 };
 
 static const char *const PROFILE_NAME[VX_PROF_N] = { "ARCADE", "BALANCED", "SMOOTH", "CUSTOM" };
@@ -140,6 +140,8 @@ static void change(sw_machine *m, int line, int d)
     case L_INVERT:  if (d) vx_set.invert_y = !vx_set.invert_y; break;
     case L_SENS:    vx_set.sens = step(vx_set.sens, d * 50, 500, 2000, 0); break;
     case L_RECAL:   if (!d) vx_input_reset_cal(); break;
+    case L_SOUND:   if (d) vx_set.sound = !vx_set.sound; break;
+    case L_VOLUME:  vx_set.volume = step(vx_set.volume, d * 16, 0, 256, 0); break;
     case L_SIZE_X:  vx_cur_pic()->size_x = step(vx_cur_pic()->size_x, d * 100, 4000, 32000, 0); break;
     case L_SIZE_Y:  vx_cur_pic()->size_y = step(vx_cur_pic()->size_y, d * 100, 3000, 24000, 0); break;
     case L_OFF_X:   vx_cur_pic()->off_x = step(vx_cur_pic()->off_x, d * 100, -8000, 8000, 0); break;
@@ -169,7 +171,7 @@ static void change(sw_machine *m, int line, int d)
 
 static int is_number_line(int line)
 {
-    return line == L_BRIGHT || line == L_SENS || (line >= L_SIZE_X && line <= L_HUD_Y);
+    return line == L_BRIGHT || line == L_SENS || line == L_VOLUME || (line >= L_SIZE_X && line <= L_HUD_Y);
 }
 
 /* Beschriftung und Wert einer Zeile. */
@@ -197,6 +199,8 @@ static const char *label_of(const sw_machine *m, int line, char *val)
     case L_INVERT:      strcpy(val, OFFON[vx_set.invert_y != 0]); return "INVERT Y";
     case L_SENS:        return "SENSITIVITY";
     case L_RECAL:       return "RELEARN STICK";
+    case L_SOUND:       strcpy(val, OFFON[vx_set.sound != 0]); return "SOUND";
+    case L_VOLUME:      return "VOLUME";
     case L_SIZE_X:      return "SIZE X";
     case L_SIZE_Y:      return "SIZE Y";
     case L_OFF_X:       return "POSITION X";
@@ -221,6 +225,7 @@ static int number_of(int line)
     switch (line) {
     case L_BRIGHT: return vx_set.bright;
     case L_SENS: return vx_set.sens;
+    case L_VOLUME: return vx_set.volume;
     case L_SIZE_X: return vx_cur_pic()->size_x;
     case L_SIZE_Y: return vx_cur_pic()->size_y;
     case L_OFF_X: return vx_cur_pic()->off_x;

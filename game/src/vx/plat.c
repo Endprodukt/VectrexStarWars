@@ -6,6 +6,7 @@
 
 #include "uvm2_bus.h"
 #include "uvm2_draw.h"
+#include "uvm2_jack.h"
 #include "uvm2_psram.h"
 #include "uvm2_sd.h"
 
@@ -79,3 +80,9 @@ void uvm2_hud_game(uint32_t frames, uint32_t us, char lines[2][32])
     *p++ = 'P'; *p++ = HEX[ph >> 4]; *p++ = HEX[ph & 15];
     *p = 0;
 }
+
+/* Der Ton: die Buchse der UVMC2 (PT8211, 32 kHz, uvm2_jack.h); sie belastet das Bild nicht.
+ * Ohne Buchse (andere Cartridge) gibt es keinen Ton. Beide Kanaele bekommen dasselbe. */
+int vx_audio_init(void) { return uvm2_jack_init(); }
+int vx_audio_space(void) { return uvm2_jack_space(); }
+void vx_audio_write(const int16_t *s, int n) { uvm2_jack_write(s, n); }

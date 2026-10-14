@@ -21,11 +21,44 @@
 #include <vpy.h>
 
 #include "game/game.h"
+#include "sound/sndboard.h"
 
 int vx_input_cal_dirty(void);
 
 static sw_romset  s_rom;
 static sw_machine s_m;
+static sw_sndboard s_snd;          /* die Soundplatine: Soundprogramm in C, POKEYs, Sprachchip */
+static int s_audio;                /* 1: es gibt einen Ausgang */
+
+/* sw_machine.sound_wait: das Spiel wartet, bis die Platine ein Byte genommen hat. */
+static void on_sound_wait(void *u, int cycles)
+{
+    (void)u;
+    sw_sndboard_run(&s_snd, cycles);
+}
+
+/* Den Ton dieses Bildes an den Ausgang (die Platine lief mit den Interrupts mit). */
+static void audio_frame(void)
+{
+    int16_t buf[256];
+    /* SOUND OFF haelt die Platine an (spart Rechenzeit auf Kern 0); das Spiel schickt seine
+     * Anforderungen dann ins Leere, wie ohne Soundplatine. */
+    s_snd.volume = vx_set.volume;
+    s_m.sound_board = vx_set.sound != 0;
+    int space = s_audio ? vx_audio_space() : 0;
+    for (;;) {
+        int n = sw_sndboard_avail(&s_snd);
+        if (!s_audio) { while (n > 0) n -= sw_sndboard_read(&s_snd, buf, n > 256 ? 256 : n); return; }
+        if (n <= 0 || space <= 0) break;
+        if (n > space) n = space;
+        if (n > 256) n = 256;
+        n = sw_sndboard_read(&s_snd, buf, n);
+        vx_audio_write(buf, n);
+        space -= n;
+    }
+    /* was der Ausgang nicht wollte, ist zu alt: nicht aufstauen */
+    while (sw_sndboard_avail(&s_snd) > SW_SOUND_RING / 2) sw_sndboard_read(&s_snd, buf, 256);
+}
 
 #define CYCLES_PER_MS 12096u     /* Haupttakt des Automaten je Millisekunde */
 #define MAX_CATCHUP_MS 250u      /* mehr Rueckstand (Kartenzugriff, Menue) wird verworfen, nicht nachgeholt */
@@ -73,6 +106,7 @@ static void run_time(uint32_t now)
         vx_input_to_machine(&s_m);
         sw_irq(&s_m);
         sw_main_poll(&s_m);
+        if (s_m.sound_board) sw_sndboard_run(&s_snd, SW_SND_CYCLES_PER_IRQ);
     }
 }
 
@@ -105,7 +139,11 @@ int main(void)
     vx_nvram_load(&s_m);
     s_m.yoke_exact = 1;                      /* wie yoke_autocenter im Enhanced-Build */
     s_m.steady = (uint8_t)vx_set.pace;
+    sw_sndboard_init(&s_snd, &s_m);
     sw_reset(&s_m);
+    s_m.sound_board = 1;
+    s_m.sound_wait = on_sound_wait;
+    s_audio = vx_audio_init();
 
     s_last_ms = vx_now_ms();
     uint32_t hz = (uint32_t)vx_set.hz, slow = 0;
@@ -124,6 +162,7 @@ int main(void)
         } else {
             run_time(vx_now_ms());
             vx_render_frame(&s_m);
+            audio_frame();
         }
 
         keep_free_play();
