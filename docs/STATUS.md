@@ -32,7 +32,6 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 | Lauftext (06) | 13-28k | 33k | 4 % |
 | Anleitung (08, zwei Punkte je Seite) | 19k | 47k | 29 % |
 | Highscores (0C), Auswahl (0E) | 35k | 36k | immer (~42 Bilder/s) |
-| Initialen (3A) | 29k | 33k | 32 % |
 | Weltraum (20) | 20k | 33k | 2 % |
 | Oberflaeche (26) | 22k | 35k | 3 % |
 | Graben Welle 1 (30) | 23k | 40k | 9 % |
