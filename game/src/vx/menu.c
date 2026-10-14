@@ -39,19 +39,19 @@ enum {
     /* CONTROLS */
     L_INVERT, L_SENS, L_RECAL,
     /* SCREEN */
-    L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_HUD_SCALE, L_HUD_X, L_HUD_Y, L_SCREEN_RESET,
+    L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_WIN_X, L_HUD_SX, L_HUD_SY, L_HUD_X, L_HUD_Y, L_SCREEN_RESET,
     /* GAME */
     L_OPT_BONUS, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_MUSIC,
     L_BACK
 };
 
-typedef struct page { const char *title; uint8_t lines[12]; } page;
+typedef struct page { const char *title; uint8_t lines[13]; } page;
 
 static const page PAGES[P_N] = {
     { "OPTIONS",  { L_PROFILE, L_ORIENT, L_GO_GRAPHICS, L_GO_CONTROLS, L_GO_SCREEN, L_GO_GAME, L_EXIT } },
     { "GRAPHICS", { L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_BUDGET, L_BRIGHT, L_HZ, L_PACE, L_BACK } },
     { "CONTROLS", { L_INVERT, L_SENS, L_RECAL, L_BACK } },
-    { "SCREEN",   { L_ORIENT, L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_HUD_SCALE, L_HUD_X, L_HUD_Y, L_SCREEN_RESET, L_BACK } },
+    { "SCREEN",   { L_ORIENT, L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_WIN_X, L_HUD_SX, L_HUD_SY, L_HUD_X, L_HUD_Y, L_SCREEN_RESET, L_BACK } },
     { "GAME",     { L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_BONUS, L_OPT_MUSIC, L_BACK } },
 };
 
@@ -91,7 +91,7 @@ void vx_menu_open(sw_machine *m)
 static int nlines(int p)
 {
     int n = 0;
-    while (n < 12 && PAGES[p].lines[n]) n++;
+    while (n < 13 && PAGES[p].lines[n]) n++;
     return n;
 }
 
@@ -140,19 +140,20 @@ static void change(sw_machine *m, int line, int d)
     case L_INVERT:  if (d) vx_set.invert_y = !vx_set.invert_y; break;
     case L_SENS:    vx_set.sens = step(vx_set.sens, d * 50, 500, 2000, 0); break;
     case L_RECAL:   if (!d) vx_input_reset_cal(); break;
-    case L_SIZE_X:  vx_cur_pic()->size_x = step(vx_cur_pic()->size_x, d * 100, 4000, 24000, 0); break;
+    case L_SIZE_X:  vx_cur_pic()->size_x = step(vx_cur_pic()->size_x, d * 100, 4000, 32000, 0); break;
     case L_SIZE_Y:  vx_cur_pic()->size_y = step(vx_cur_pic()->size_y, d * 100, 3000, 24000, 0); break;
     case L_OFF_X:   vx_cur_pic()->off_x = step(vx_cur_pic()->off_x, d * 100, -8000, 8000, 0); break;
     case L_OFF_Y:   vx_cur_pic()->off_y = step(vx_cur_pic()->off_y, d * 100, -8000, 8000, 0); break;
-    case L_HUD_SCALE: vx_set.hud_scale = step(vx_set.hud_scale, d * 10, 500, 1200, 0); break;
-    case L_HUD_X:   vx_set.hud_x = step(vx_set.hud_x, d * 100, -6000, 6000, 0); break;
-    case L_HUD_Y:   vx_set.hud_y = step(vx_set.hud_y, d * 100, -6000, 6000, 0); break;
+    case L_WIN_X:   vx_cur_pic()->win_x = step(vx_cur_pic()->win_x, d * 100, 0, 24000, 0); break;
+    case L_HUD_SX:  vx_cur_pic()->hud_sx = step(vx_cur_pic()->hud_sx, d * 10, 300, 1200, 0); break;
+    case L_HUD_SY:  vx_cur_pic()->hud_sy = step(vx_cur_pic()->hud_sy, d * 10, 300, 1200, 0); break;
+    case L_HUD_X:   vx_cur_pic()->hud_x = step(vx_cur_pic()->hud_x, d * 100, -8000, 8000, 0); break;
+    case L_HUD_Y:   vx_cur_pic()->hud_y = step(vx_cur_pic()->hud_y, d * 100, -8000, 8000, 0); break;
     case L_SCREEN_RESET:
         if (!d) {
             vx_settings def;
             vx_settings_defaults(&def);
             *vx_cur_pic() = def.pic[vx_set.orient == VX_ORIENT_HORIZONTAL];   /* nur die eingestellte Lage */
-            vx_set.hud_scale = def.hud_scale; vx_set.hud_x = def.hud_x; vx_set.hud_y = def.hud_y;
         }
         break;
     case L_OPT_BONUS: case L_OPT_SHIELDS: case L_OPT_DIFF: case L_OPT_BSHIELDS: case L_OPT_MUSIC:
@@ -200,7 +201,9 @@ static const char *label_of(const sw_machine *m, int line, char *val)
     case L_SIZE_Y:      return "SIZE Y";
     case L_OFF_X:       return "POSITION X";
     case L_OFF_Y:       return "POSITION Y";
-    case L_HUD_SCALE:   return "HUD SCALE";
+    case L_WIN_X:       return "VISIBLE WIDTH";
+    case L_HUD_SX:      return "HUD WIDTH";
+    case L_HUD_SY:      return "HUD HEIGHT";
     case L_HUD_X:       return "HUD X";
     case L_HUD_Y:       return "HUD Y";
     case L_SCREEN_RESET: return "DEFAULTS";
@@ -222,9 +225,11 @@ static int number_of(int line)
     case L_SIZE_Y: return vx_cur_pic()->size_y;
     case L_OFF_X: return vx_cur_pic()->off_x;
     case L_OFF_Y: return vx_cur_pic()->off_y;
-    case L_HUD_SCALE: return vx_set.hud_scale;
-    case L_HUD_X: return vx_set.hud_x;
-    case L_HUD_Y: return vx_set.hud_y;
+    case L_WIN_X: return vx_cur_pic()->win_x;
+    case L_HUD_SX: return vx_cur_pic()->hud_sx;
+    case L_HUD_SY: return vx_cur_pic()->hud_sy;
+    case L_HUD_X: return vx_cur_pic()->hud_x;
+    case L_HUD_Y: return vx_cur_pic()->hud_y;
     default: return 0;
     }
 }
@@ -243,7 +248,9 @@ static void itoa_s(int v, char *d)
 /* ── Testbild der Bildkalibrierung ───────────────────────────────────────── */
 static void screen_pattern(void)
 {
-    /* Rand des Automatenbildes, Mittelkreuz, Kreis: wie der Automat sie zeigen wuerde */
+    /* Rand des Automatenbildes, Mittelkreuz, Kreis: wie der Automat sie zeigen wuerde, in
+     * der Abbildung des Flugs und mit den Werten, die gerade eingestellt werden */
+    vx_map_mode(0);
     int32_t xl, yb, xr, yt;
     vx_map(-32640, -39168, 0, &xl, &yb);
     vx_map(32640, 38400, 0, &xr, &yt);
@@ -251,6 +258,12 @@ static void screen_pattern(void)
     vx_line(xr, yb, xr, yt, 60);
     vx_line(xr, yt, xl, yt, 60);
     vx_line(xl, yt, xl, yb, 60);
+    /* das Sichtfenster quer (VISIBLE WIDTH): bis dahin wird gezeichnet */
+    const vx_pic *p = vx_cur_pic();
+    if (p->win_x > 0) {
+        vx_line(-p->win_x, yb, -p->win_x, yt, 100);
+        vx_line(p->win_x, yb, p->win_x, yt, 100);
+    }
     int32_t cx, cy, ex, ey;
     vx_map(0, 0, 0, &cx, &cy);
     /* Radius 64 x-Einheiten; auf dem Glas gleich lang sind 64 * 303 / 255 * 4 / 3 y-Einheiten (das Bild des
@@ -333,9 +346,9 @@ void vx_menu_frame(sw_machine *m)
         if (is_number_line(line)) itoa_s(number_of(line), val);
         screen_pattern();
         int32_t w = vx_text_width(size, lab);
-        vx_text(-w / 2, -16500, size, 120, lab);
-        if (val[0]) vx_text(-vx_text_width(size, val) / 2, -18300, size, 120, val);
-        vx_text(-vx_text_width(size, t) / 2, 17500, size, 70, t);
+        vx_text(-w / 2, 3600, size, 120, lab);
+        if (val[0]) vx_text(-vx_text_width(size, val) / 2, 1800, size, 120, val);
+        vx_text(-vx_text_width(size, t) / 2, -3000, size, 70, t);
         return;
     }
     vx_text(-vx_text_width(1150, t) / 2, y, 1150, 110, t);

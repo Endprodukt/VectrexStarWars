@@ -41,6 +41,9 @@ enum { VX_ORIENT_VERTICAL, VX_ORIENT_HORIZONTAL, VX_ORIENT_N };
 typedef struct vx_pic {
     int32_t size_x, size_y; /* halbe Breite, halbe Hoehe des Automatenbildes */
     int32_t off_x, off_y;   /* Mitte des Bildes */
+    int32_t win_x;          /* halbe sichtbare Breite; was weiter aussen liegt, wird abgeschnitten (0: nichts) */
+    int32_t hud_sx, hud_sy; /* Promille: Anzeigen (Punkte, Schild, Welle) quer und hoch zur Mitte hin */
+    int32_t hud_x, hud_y;   /* Anzeigen zusaetzlich verschoben */
 } vx_pic;
 
 typedef struct vx_settings {
@@ -53,14 +56,14 @@ typedef struct vx_settings {
     int32_t budget;         /* 1: Bild ueber dem 50-Hz-Budget wird nach Rang gekuerzt (render.c) */
     int32_t bright;         /* Helligkeit 40..127 (Strich normaler Intensitaet des Automaten) */
     int32_t hz;             /* 50 oder 60 */
-    /* Lage des Bildes (Wunsch des Besitzers 2026-10-14): VERTICAL, die Vectrex steht wie
-     * immer und das Bild fuellt den hohen Schirm; HORIZONTAL, das Bild ist um 90 Grad
-     * gedreht (im Uhrzeigersinn, wie uvm2_draw_rotate des Kits) und hat das 4:3 des
-     * Automaten, die Vectrex liegt auf der Seite. Jede Lage hat ihre eigene Kalibrierung. */
+    /* Lage des Bildes (Vorgaben des Besitzers 2026-10-14): VERTICAL, die Vectrex steht wie
+     * immer, das Bild ist unverzerrt (4:3) so gross, dass seine Hoehe den hohen Schirm
+     * fuellt; links und rechts geht dafuer etwas verloren (win_x), die Anzeigen ruecken nach
+     * innen. HORIZONTAL, das Bild ist um 90 Grad gedreht (im Uhrzeigersinn, wie
+     * uvm2_draw_rotate des Kits), die Vectrex liegt auf der Seite, das ganze Bild ist zu
+     * sehen. Jede Lage hat ihre eigene Kalibrierung. */
     int32_t orient;         /* VX_ORIENT_* */
     vx_pic  pic[VX_ORIENT_N];
-    int32_t hud_scale;      /* Promille: Anzeigen (Punkte, Schild, Welle) zur Mitte hin */
-    int32_t hud_x, hud_y;   /* Anzeigen zusaetzlich verschoben */
     /* Steuerung */
     int32_t invert_y;       /* 1: Knueppel nach vorn = Fadenkreuz runter (wie Joch und MAME); 0: nach oben = oben */
     int32_t sens;           /* Promille Ausschlag: 1000 = voller Weg des Knueppels ist voller Weg des Jochs */
@@ -131,6 +134,7 @@ int32_t vx_text_width(int32_t size, const char *s);
 void vx_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int bright);
 /* AVG-Koordinaten (1/256) des Spielfelds in Ablenkeinheiten, wie das Bild sie zeichnet. */
 void vx_map(int32_t x256, int32_t y256, int hud, int32_t *dx, int32_t *dy);
+void vx_map_mode(int fit);   /* 1: Seite (passt quer ins Sichtfenster), 0: Flug (fuellt die Hoehe) */
 
 /* ── Menue (menu.c) ──────────────────────────────────────────────────────── */
 int  vx_menu_active(void);

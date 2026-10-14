@@ -27,7 +27,7 @@ void vx_settings_apply_profile(vx_settings *s, int profile)
         s->attract = VX_ATTRACT_FULL; s->budget = 0;
         break;
     case VX_PROF_BALANCED:      /* der Standard: was kaum fehlt, faellt weg */
-        s->stars = VX_STARS_HALF; s->plane = VX_PLANE_NOSE; s->shield = VX_SHIELD_NUMBER;
+        s->stars = VX_STARS_HALF; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_NUMBER;
         s->attract = VX_ATTRACT_SHORT; s->budget = 1;
         break;
     case VX_PROF_SMOOTH:        /* so ruhig wie moeglich */
@@ -46,18 +46,23 @@ void vx_settings_defaults(vx_settings *s)
     vx_settings_apply_profile(s, VX_PROF_BALANCED);
     s->bright = 96;
     s->hz = 50;
-    /* VERTICAL: quer die sichere Breite des Kits (das 15500er-Quadrat, docs/12 des
-     * Kits), hoch fast der ganze Schirm (eine Konsole zeigte rund +-20500, docs/12):
-     * das Bild des Automaten wird dafuer in die Hoehe gestreckt.
-     * HORIZONTAL: gedreht liegt die Breite des Automaten auf der langen Achse der
-     * Roehre; 4:3 bei quadratischen Ablenkeinheiten, die Hoehe (dann quer zur Vectrex)
-     * bleibt in den 15500. */
+    /* VERTICAL: die Hoehe des Automatenbildes fuellt die Roehre (eine Konsole zeigte rund
+     * +-20500, Kit docs/12; 19000 laesst Rand), unverzerrt 4:3, also halbe Breite 4/3 davon:
+     * 25333. Sichtbar bleiben +-16500 quer (das Kit setzt die sichere Breite bei 15500,
+     * dieselbe Konsole zeigte 18000). Die Anzeigen stehen am Automaten ganz aussen (Punkte
+     * bei x = -110 Einheiten): quer auf 62 % zur Mitte, damit sie im Bild bleiben.
+     * HORIZONTAL: gedreht liegt die Breite des Automaten auf der langen Achse der Roehre;
+     * 4:3, die Hoehe (dann quer zur Vectrex) bleibt in den 15500; nichts abgeschnitten. */
     s->orient = VX_ORIENT_VERTICAL;
-    s->pic[VX_ORIENT_VERTICAL].size_x = 15500;
+    s->pic[VX_ORIENT_VERTICAL].size_x = 25333;
     s->pic[VX_ORIENT_VERTICAL].size_y = 19000;
+    s->pic[VX_ORIENT_VERTICAL].win_x = 16500;
+    s->pic[VX_ORIENT_VERTICAL].hud_sx = 620;
+    s->pic[VX_ORIENT_VERTICAL].hud_sy = 1000;
     s->pic[VX_ORIENT_HORIZONTAL].size_x = 19500;
     s->pic[VX_ORIENT_HORIZONTAL].size_y = 14625;
-    s->hud_scale = 1000;
+    s->pic[VX_ORIENT_HORIZONTAL].hud_sx = 1000;
+    s->pic[VX_ORIENT_HORIZONTAL].hud_sy = 1000;
     s->invert_y = 0;
     s->sens = 1000;
     s->pace = 1;
@@ -79,17 +84,24 @@ static int fields(vx_settings *s, field *f)
     F("bright", bright, 20, 127);
     F("hz", hz, 50, 60);
     F("orient", orient, 0, VX_ORIENT_N - 1);
-    F("size_x", pic[0].size_x, 4000, 24000);
+    F("size_x", pic[0].size_x, 4000, 32000);
     F("size_y", pic[0].size_y, 3000, 24000);
     F("off_x", pic[0].off_x, -8000, 8000);
     F("off_y", pic[0].off_y, -8000, 8000);
-    F("hsize_x", pic[1].size_x, 4000, 24000);
+    F("hsize_x", pic[1].size_x, 4000, 32000);
     F("hsize_y", pic[1].size_y, 3000, 24000);
     F("hoff_x", pic[1].off_x, -8000, 8000);
     F("hoff_y", pic[1].off_y, -8000, 8000);
-    F("hud_scale", hud_scale, 500, 1200);
-    F("hud_x", hud_x, -6000, 6000);
-    F("hud_y", hud_y, -6000, 6000);
+    F("win_x", pic[0].win_x, 0, 24000);
+    F("hud_sx", pic[0].hud_sx, 300, 1200);
+    F("hud_sy", pic[0].hud_sy, 300, 1200);
+    F("hud_x", pic[0].hud_x, -8000, 8000);
+    F("hud_y", pic[0].hud_y, -8000, 8000);
+    F("hwin_x", pic[1].win_x, 0, 24000);
+    F("hhud_sx", pic[1].hud_sx, 300, 1200);
+    F("hhud_sy", pic[1].hud_sy, 300, 1200);
+    F("hhud_x", pic[1].hud_x, -8000, 8000);
+    F("hhud_y", pic[1].hud_y, -8000, 8000);
     F("invert_y", invert_y, 0, 1);
     F("sens", sens, 500, 2000);
     F("pace", pace, 0, 2);
@@ -113,7 +125,7 @@ int vx_settings_load_from(const char *path)
     uint32_t n = vx_file_read(path, s_buf, sizeof s_buf - 1);
     if (!n) return 0;
     s_buf[n] = 0;
-    static field f[48];      /* statisch: darunter laeuft noch FatFs, Kern 0 hat 4 KB Stack */
+    static field f[56];      /* statisch: darunter laeuft noch FatFs, Kern 0 hat 4 KB Stack */
     int nf = fields(&vx_set, f);
     char *p = (char *)s_buf;
     while (*p) {
@@ -156,7 +168,7 @@ static int put_int(char *d, int32_t v)
 
 int vx_settings_save(void)
 {
-    static field f[48];      /* statisch: darunter laeuft noch FatFs, Kern 0 hat 4 KB Stack */
+    static field f[56];      /* statisch: darunter laeuft noch FatFs, Kern 0 hat 4 KB Stack */
     int nf = fields(&vx_set, f);
     int p = 0;
     for (int i = 0; i < nf && p < (int)sizeof s_buf - 40; i++) {

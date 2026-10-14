@@ -40,7 +40,14 @@ static const sw_romset *s_rom;
 
 /* ── Abbildung auf den Vectrex ───────────────────────────────────────────── */
 static int32_t s_kx, s_ky;          /* Q16: Ablenkeinheiten je x256 */
-static int32_t s_hkx, s_hky;        /* dasselbe fuer Anzeigen (hud_scale) */
+static int32_t s_hkx, s_hky;        /* dasselbe fuer Anzeigen (hud_sx, hud_sy) */
+static int32_t s_edge_l[2], s_edge_r[2];   /* Grenzen quer in x256, [0] Spielfeld, [1] Anzeigen */
+
+/* Seiten (fit = 1): Attract, Highscores, Wahl des Todessterns, Initialen. Ist das Bild
+ * quer beschnitten (win_x, Lage VERTICAL), wird eine Seite unverzerrt so verkleinert, dass
+ * ihre ganze Breite ins Sichtfenster passt: sonst fehlten Text und die Todessterne aussen.
+ * Nur der Flug fuellt die Hoehe und verliert links und rechts etwas. */
+static int s_fit;
 
 static void map_setup(void)
 {
@@ -48,8 +55,36 @@ static void map_setup(void)
     const vx_pic *p = vx_cur_pic();
     s_kx = (int32_t)(((int64_t)p->size_x << 16) / 32640);
     s_ky = (int32_t)(((int64_t)p->size_y * 2 << 16) / (303 * 256));
-    s_hkx = (int32_t)((int64_t)s_kx * vx_set.hud_scale / 1000);
-    s_hky = (int32_t)((int64_t)s_ky * vx_set.hud_scale / 1000);
+    if (s_fit && p->win_x > 0 && p->win_x < p->size_x) {
+        s_kx = (int32_t)((int64_t)s_kx * p->win_x / p->size_x);
+        s_ky = (int32_t)((int64_t)s_ky * p->win_x / p->size_x);
+        s_hkx = s_kx;           /* auf einer Seite passt alles, auch die Anzeigen */
+        s_hky = s_ky;
+    } else {
+        s_hkx = (int32_t)((int64_t)s_kx * p->hud_sx / 1000);
+        s_hky = (int32_t)((int64_t)s_ky * p->hud_sy / 1000);
+    }
+    /* Das Sichtfenster quer (win_x) als Grenze im Bild des Automaten, fuer Spielfeld und
+     * Anzeigen getrennt (die Anzeigen sind anders skaliert). */
+    s_edge_l[0] = s_edge_l[1] = EDGE_L;
+    s_edge_r[0] = s_edge_r[1] = EDGE_R;
+    if (p->win_x > 0) {
+        for (int h = 0; h < 2; h++) {
+            const int32_t k = h ? s_hkx : s_kx, o = p->off_x + (h && !s_fit ? p->hud_x : 0);
+            if (k <= 0) continue;
+            const int32_t l = (int32_t)(((int64_t)(-p->win_x - o) << 16) / k);
+            const int32_t r = (int32_t)(((int64_t)(p->win_x - o) << 16) / k);
+            if (l > s_edge_l[h]) s_edge_l[h] = l;
+            if (r < s_edge_r[h]) s_edge_r[h] = r;
+        }
+    }
+}
+
+/* Die Abbildung fuer eine Seite (fit = 1) oder den Flug, z. B. fuer das Kalibrierbild. */
+void vx_map_mode(int fit)
+{
+    s_fit = fit;
+    map_setup();
 }
 
 /* In Ablenkeinheiten, wie der Spieler das Bild sieht (gedreht wird erst bei der Ausgabe,
@@ -58,8 +93,9 @@ void vx_map(int32_t x256, int32_t y256, int hud, int32_t *dx, int32_t *dy)
 {
     const vx_pic *p = vx_cur_pic();
     if (hud) {
-        *dx = p->off_x + vx_set.hud_x + (int32_t)(((int64_t)x256 * s_hkx) >> 16);
-        *dy = p->off_y + vx_set.hud_y + (int32_t)(((int64_t)y256 * s_hky) >> 16);
+        const int32_t hx = s_fit ? 0 : p->hud_x, hy = s_fit ? 0 : p->hud_y;
+        *dx = p->off_x + hx + (int32_t)(((int64_t)x256 * s_hkx) >> 16);
+        *dy = p->off_y + hy + (int32_t)(((int64_t)y256 * s_hky) >> 16);
     } else {
         *dx = p->off_x + (int32_t)(((int64_t)x256 * s_kx) >> 16);
         *dy = p->off_y + (int32_t)(((int64_t)y256 * s_ky) >> 16);
@@ -96,7 +132,8 @@ static int s_dim = 256;             /* Helligkeit des laufenden Stuecks in 1/256
 /* Cohen-Sutherland auf das Bild des Automaten, ganzzahlig. 0: nichts sichtbar. */
 static int outcode(int32_t x, int32_t y)
 {
-    return (x < EDGE_L) | ((x > EDGE_R) << 1) | ((y < EDGE_B) << 2) | ((y > EDGE_T) << 3);
+    /* quer: das Bild des Automaten, enger, wo das Sichtfenster (win_x) abschneidet */
+    return (x < s_edge_l[s_hud]) | ((x > s_edge_r[s_hud]) << 1) | ((y < EDGE_B) << 2) | ((y > EDGE_T) << 3);
 }
 
 static int clip(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1)
@@ -110,8 +147,8 @@ static int clip(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1)
         int64_t dx = (int64_t)*x1 - *x0, dy = (int64_t)*y1 - *y0;
         if (c & 8)      { y = EDGE_T; x = *x0 + dx * (EDGE_T - *y0) / dy; }
         else if (c & 4) { y = EDGE_B; x = *x0 + dx * (EDGE_B - *y0) / dy; }
-        else if (c & 2) { x = EDGE_R; y = *y0 + dy * (EDGE_R - *x0) / dx; }
-        else            { x = EDGE_L; y = *y0 + dy * (EDGE_L - *x0) / dx; }
+        else if (c & 2) { x = s_edge_r[s_hud]; y = *y0 + dy * (x - *x0) / dx; }
+        else            { x = s_edge_l[s_hud]; y = *y0 + dy * (x - *x0) / dx; }
         if (c == c0) { *x0 = (int32_t)x; *y0 = (int32_t)y; c0 = outcode(*x0, *y0); }
         else         { *x1 = (int32_t)x; *y1 = (int32_t)y; c1 = outcode(*x1, *y1); }
         vx_rstats.clipped++;
@@ -346,8 +383,6 @@ static int s_crawl_seen;        /* im vorigen Bild stand Lauftext */
 static int s_logo_t;            /* Bilder seit Beginn des Lauftexts */
 
 static int s_hiscore_seen;      /* im vorigen Bild stand die Highscore-Tabelle (auch nach dem Spiel, Phase 0D/0E) */
-static int s_hs_t;              /* Bilder, seit die Tabelle steht */
-#define HS_PAGE 150             /* 3 s je Haelfte der Tabelle */
 static int phase_hiscore(void) { return s_hiscore_seen || (s_phase >= SW_PHSHIS && s_phase <= SW_PHSHIS + 1); }
 static int phase_banner(void)  { return s_phase >= SW_PHSBNR && s_phase <= SW_PHSBNR + 1; }
 static int phase_attract(void) { return s_phase >= SW_PHSBNR && s_phase <= SW_PHSHIS + 1; }
@@ -370,13 +405,10 @@ static unsigned ins_first_shown(void)
  *
  * Ein Bild, das laenger als 20 ms zeichnet, kommt seltener als 50-mal je Sekunde: es
  * flackert. Darum misst der Renderer je Tag (eine Textzeile, ein Stern, ein Stueck
- * Explosion, ein Paneel des Grabens ...), was es im Kommandoliste gekostet hat
- * (vx_list_cycles vorher und nachher). Lag das vorige Bild ueber BUDGET, fallen in
- * diesem Bild so viele Tags weg, wie noetig, in dieser Rangfolge: Sterne, Truemmer,
- * Paneele des Grabens, Textzeilen (aeltere zuerst), Zeilen der Highscores (untere
- * zuerst), das Logo. Nie: Schiffe, Tuerme, Graben, Laser, Schuesse, Fadenkreuz,
- * Nase, Anzeigen, Todessterne. Ein weggelassener Tag behaelt seine letzten Kosten,
- * so schaukelt nichts (Zeile da, Zeile weg, ...).
+ * Explosion ...), was es in der Kommandoliste gekostet hat (vx_list_cycles vorher und
+ * nachher). Lag das vorige Bild ueber BUDGET, fallen in diesem Bild so viele Tags weg,
+ * wie noetig, aber nur Schmuck (bt_rank): Sterne, dann Truemmer. Ein weggelassener Tag
+ * behaelt seine letzten Kosten, so schaukelt nichts.
  * Reicht das nicht, wird das Bild eben langsamer: das ist dann so am Automaten auch. */
 #define BUDGET_50 27000u        /* Buszyklen; 30000 je 50-Hz-Bild, Rest fuer Recalibrate, Rahmen, Eingabe */
 #define BUDGET_60 22500u
@@ -406,17 +438,12 @@ static bt_ent *bt_find(unsigned tag)
 /* Rang beim Weglassen: kleiner faellt zuerst, 255 nie. */
 static unsigned bt_rank(unsigned tag)
 {
-    unsigned sec = SW_TAG_SECTION(tag), key = tag & 0x3ff;
-    switch (sec) {
+    /* Nur Schmuck darf fehlen, nie Inhalt (Vorgabe 2026-10-14: "lieber Sterne raus", ein Logo
+     * ohne ST oder fehlende Zeilen sind schlimmer als ein langsameres Bild): Sterne, dann die
+     * Truemmer von Explosionen. Text, Logo, Schiffe, Graben, Anzeigen bleiben immer. */
+    switch (SW_TAG_SECTION(tag)) {
     case SW_TAG_STAR: case SW_TAG_STARSEC: return 0;
     case SW_TAG_XPLD:    return 10;
-    case SW_TAG_PANEL:   return 20;
-    case SW_TAG_SPMESS:  return 30 + (key & 0x1f);          /* Lauftext: die alten, fernen Zeilen zuerst */
-    case SW_TAG_MESS:    if (key == 0x3ff) return 255;
-                         if (key == SW_MS_FLI || key == SW_MS_RF2) return 205;  /* Titel der Anleitung, der Highscores */
-                         return 70 + (key & 0x7f) / 2;
-    case SW_TAG_HISCORE: return key >= 0x3fe ? 255 : 200 - (key >> 2);   /* Zeile 10 vor Zeile 1 */
-    case SW_TAG_BANNER:  return 210;
     default:             return 255;
     }
 }
@@ -504,9 +531,8 @@ static int tag_hidden(unsigned tag, int *hud)
     if (s_short) {
         if ((sec == SW_TAG_SCORE || sec == SW_TAG_COIN) && (phase_attract() || phase_hiscore())) return 1;
         if (phase_hiscore() && sec == SW_TAG_MESS && key <= SW_MS_CRD + 1) return 1;   /* Copyright, GAME OVER, Muenzen, Credits, PULL TRIGGER */
-        /* Titel und zehn Zeilen sind rund 540 Striche, das Doppelte eines 50-Hz-Bildes:
-         * die Plaetze 1-5 und 6-10 wechseln sich ab (HS_PAGE Bilder je Haelfte). */
-        if (phase_hiscore() && sec == SW_TAG_HISCORE && key < 0x3fe && ((key >> 2) / 5) != (unsigned)((s_hs_t / HS_PAGE) & 1)) return 1;
+        /* Keine Sterne im ganzen Attract: lieber das Bild vollstaendig (Vorgabe 2026-10-14). */
+        if ((sec == SW_TAG_STAR || sec == SW_TAG_STARSEC) && (phase_attract() || phase_hiscore())) return 1;
         if (phase_ins() && sec == SW_TAG_MESS && key >= INS_ITEM[0] && key < ins_first_shown()) return 1;
         /* Titel (FLIGHT INSTRUCTIONS TO RED FIVE) und PULL TRIGGER TO START weg: der laengste
          * Punkt (2., vier Zeilen) allein sind rund 360 Striche, mehr passt nicht ruhig. */
@@ -551,7 +577,6 @@ void vx_render_frame(const sw_machine *m)
 #ifdef SW_HOST
     memset(vx_tag_strokes, 0, sizeof vx_tag_strokes);
 #endif
-    map_setup();
     avg_state s = { 0, 0, 0x80, 0, 0, 0 };
     unsigned pc = 0, sp = 0, depth = 0;
     unsigned stack[4] = { 0, 0, 0, 0 };
@@ -560,6 +585,10 @@ void vx_render_frame(const sw_machine *m)
     unsigned ins_max = 0;
     s_phase = RAM8((sw_machine *)m, SW_PHASE);
     s_short = vx_set.attract == VX_ATTRACT_SHORT;
+    /* Flug: Phasen 1D..3A (Weltraum bis Tode) und die Explosion des Todessterns (DX1..DX3);
+     * alles andere ist eine Seite. */
+    s_fit = !((s_phase >= SW_PHSBGN && s_phase <= SW_PHSB0D + 1) || (s_phase >= SW_PHSDX1 && s_phase <= SW_PHSDX3 + 1));
+    map_setup();
     bt_plan();
 
     for (int ops = 0; ops < 20000; ops++) {
@@ -632,7 +661,6 @@ void vx_render_frame(const sw_machine *m)
 done:
     bt_finish();
     s_hiscore_seen = hisc;
-    s_hs_t = hisc ? s_hs_t + 1 : 0;
     s_ins_max = phase_ins() ? ins_max : 0;
     /* Lauftext: ab seinem ersten Bild zaehlt das Ausblenden des Logos. */
     s_crawl_seen = crawl && phase_banner();
