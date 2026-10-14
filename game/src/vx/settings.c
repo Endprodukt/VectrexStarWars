@@ -46,13 +46,17 @@ void vx_settings_defaults(vx_settings *s)
     vx_settings_apply_profile(s, VX_PROF_BALANCED);
     s->bright = 96;
     s->hz = 50;
-    /* Das 4:3-Bild des Automaten quer ueber die sichere Breite des Kits (das
-     * 15500er-Quadrat, docs/12 des Kits), Hoehe im richtigen Verhaeltnis bei
-     * quadratischen Ablenkeinheiten: 3/4 der Breite. */
-    s->size_x = 15500;
-    s->size_y = 11625;
-    s->off_x = 0;
-    s->off_y = 0;
+    /* VERTICAL: quer die sichere Breite des Kits (das 15500er-Quadrat, docs/12 des
+     * Kits), hoch fast der ganze Schirm (eine Konsole zeigte rund +-20500, docs/12):
+     * das Bild des Automaten wird dafuer in die Hoehe gestreckt.
+     * HORIZONTAL: gedreht liegt die Breite des Automaten auf der langen Achse der
+     * Roehre; 4:3 bei quadratischen Ablenkeinheiten, die Hoehe (dann quer zur Vectrex)
+     * bleibt in den 15500. */
+    s->orient = VX_ORIENT_VERTICAL;
+    s->pic[VX_ORIENT_VERTICAL].size_x = 15500;
+    s->pic[VX_ORIENT_VERTICAL].size_y = 19000;
+    s->pic[VX_ORIENT_HORIZONTAL].size_x = 19500;
+    s->pic[VX_ORIENT_HORIZONTAL].size_y = 14625;
     s->hud_scale = 1000;
     s->invert_y = 0;
     s->sens = 1000;
@@ -74,10 +78,15 @@ static int fields(vx_settings *s, field *f)
     F("budget", budget, 0, 1);
     F("bright", bright, 20, 127);
     F("hz", hz, 50, 60);
-    F("size_x", size_x, 4000, 24000);
-    F("size_y", size_y, 3000, 24000);
-    F("off_x", off_x, -8000, 8000);
-    F("off_y", off_y, -8000, 8000);
+    F("orient", orient, 0, VX_ORIENT_N - 1);
+    F("size_x", pic[0].size_x, 4000, 24000);
+    F("size_y", pic[0].size_y, 3000, 24000);
+    F("off_x", pic[0].off_x, -8000, 8000);
+    F("off_y", pic[0].off_y, -8000, 8000);
+    F("hsize_x", pic[1].size_x, 4000, 24000);
+    F("hsize_y", pic[1].size_y, 3000, 24000);
+    F("hoff_x", pic[1].off_x, -8000, 8000);
+    F("hoff_y", pic[1].off_y, -8000, 8000);
     F("hud_scale", hud_scale, 500, 1200);
     F("hud_x", hud_x, -6000, 6000);
     F("hud_y", hud_y, -6000, 6000);
@@ -104,7 +113,7 @@ int vx_settings_load_from(const char *path)
     uint32_t n = vx_file_read(path, s_buf, sizeof s_buf - 1);
     if (!n) return 0;
     s_buf[n] = 0;
-    field f[40];
+    field f[48];
     int nf = fields(&vx_set, f);
     char *p = (char *)s_buf;
     while (*p) {
@@ -147,7 +156,7 @@ static int put_int(char *d, int32_t v)
 
 int vx_settings_save(void)
 {
-    field f[40];
+    field f[48];
     int nf = fields(&vx_set, f);
     int p = 0;
     for (int i = 0; i < nf && p < (int)sizeof s_buf - 40; i++) {

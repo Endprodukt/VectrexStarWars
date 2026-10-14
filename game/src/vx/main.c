@@ -77,11 +77,12 @@ static void run_time(uint32_t now)
 }
 
 /* Muenzen gibt es keine: COIN VALUE steht immer auf FREE PLAY (Option 0, Wert 0).
- * Gesetzt erst, wenn das Spiel sein NOVRAM gelesen hat (sonst ueberschreibt es das). */
+ * Gesetzt, sobald das Spiel sein NOVRAM gelesen hat (EEINIT im ersten Bild; vorher
+ * ueberschriebe es den Wert). */
 static void keep_free_play(void)
 {
     int max;
-    if (s_m.frames > 40 && sw_option_get(&s_m, 0, &max) != 0) sw_option_set(&s_m, 0, 0);
+    if (s_m.frames > 2 && sw_option_get(&s_m, 0, &max) != 0) sw_option_set(&s_m, 0, 0);
 }
 
 int main(void)
@@ -109,11 +110,15 @@ int main(void)
     s_last_ms = vx_now_ms();
     uint32_t hz = (uint32_t)vx_set.hz, slow = 0;
     for (;;) {
-        vx_input_frame(in_attract(&s_m) && !vx_menu_active());
-        if (!vx_menu_active() && vx_input_menu_combo()) vx_menu_open(&s_m);
+        /* Menue: im Attract mit Knopf 1 (der dort dann kein Spiel startet; das tun 2 bis 4),
+         * jederzeit mit 3+4 zusammen (Vorgabe des Besitzers 2026-10-14). */
+        const int attract = in_attract(&s_m) && !vx_menu_active();
+        vx_input_frame(attract, attract ? 0x0e : 0x0f);
+        if (!vx_menu_active() && (vx_input_menu_combo() || (attract && (vx_in.pressed & 1)))) vx_menu_open(&s_m);
 
         if (vx_menu_active()) {
             vx_menu_frame(&s_m);
+            if (!vx_menu_active()) vx_input_hold();   /* der schliessende Knopf startet kein Spiel */
             s_last_ms = vx_now_ms();          /* das Spiel steht, solange das Menue offen ist */
             if ((uint32_t)vx_set.hz != hz) { hz = (uint32_t)vx_set.hz; v_setRefresh(vx_set.hz); }
         } else {
@@ -121,10 +126,10 @@ int main(void)
             vx_render_frame(&s_m);
         }
 
+        keep_free_play();
         /* Schreiben auf die Karte nur, wenn niemand spielt (das Bild steht dabei kurz). */
         if (++slow >= 50) {
             slow = 0;
-            keep_free_play();
             if (in_attract(&s_m) && !vx_menu_active()) {
                 vx_nvram_save_if_changed(&s_m);
                 if (vx_input_cal_dirty()) vx_settings_save();

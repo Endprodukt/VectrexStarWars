@@ -34,6 +34,15 @@ enum { VX_PLANE_ALL, VX_PLANE_GUNS, VX_PLANE_NOSE, VX_PLANE_OFF, VX_PLANE_N };
 enum { VX_SHIELD_GAUGE, VX_SHIELD_NUMBER, VX_SHIELD_N };
 enum { VX_ATTRACT_FULL, VX_ATTRACT_SHORT, VX_ATTRACT_N };
 
+enum { VX_ORIENT_VERTICAL, VX_ORIENT_HORIZONTAL, VX_ORIENT_N };
+
+/* Bildlage (Kalibrierung) in Ablenkeinheiten, im Bild des Automaten gemessen (x quer,
+ * y hoch, wie der Spieler es sieht; gedreht wird danach). */
+typedef struct vx_pic {
+    int32_t size_x, size_y; /* halbe Breite, halbe Hoehe des Automatenbildes */
+    int32_t off_x, off_y;   /* Mitte des Bildes */
+} vx_pic;
+
 typedef struct vx_settings {
     /* Darstellung */
     int32_t profile;        /* VX_PROF_* */
@@ -44,13 +53,16 @@ typedef struct vx_settings {
     int32_t budget;         /* 1: Bild ueber dem 50-Hz-Budget wird nach Rang gekuerzt (render.c) */
     int32_t bright;         /* Helligkeit 40..127 (Strich normaler Intensitaet des Automaten) */
     int32_t hz;             /* 50 oder 60 */
-    /* Bildlage (Kalibrierung), Ablenkeinheiten bzw. Promille */
-    int32_t size_x, size_y; /* halbe Breite, halbe Hoehe des Automatenbildes */
-    int32_t off_x, off_y;   /* Mitte des Bildes */
+    /* Lage des Bildes (Wunsch des Besitzers 2026-10-14): VERTICAL, die Vectrex steht wie
+     * immer und das Bild fuellt den hohen Schirm; HORIZONTAL, das Bild ist um 90 Grad
+     * gedreht (im Uhrzeigersinn, wie uvm2_draw_rotate des Kits) und hat das 4:3 des
+     * Automaten, die Vectrex liegt auf der Seite. Jede Lage hat ihre eigene Kalibrierung. */
+    int32_t orient;         /* VX_ORIENT_* */
+    vx_pic  pic[VX_ORIENT_N];
     int32_t hud_scale;      /* Promille: Anzeigen (Punkte, Schild, Welle) zur Mitte hin */
     int32_t hud_x, hud_y;   /* Anzeigen zusaetzlich verschoben */
     /* Steuerung */
-    int32_t invert_y;       /* 1: Knueppel nach vorn = Nase runter (wie das Joch) */
+    int32_t invert_y;       /* 1: Knueppel nach vorn = Fadenkreuz runter (wie Joch und MAME); 0: nach oben = oben */
     int32_t sens;           /* Promille Ausschlag: 1000 = voller Weg des Knueppels ist voller Weg des Jochs */
     /* Spiel */
     int32_t pace;           /* steady_frames: 1 Tempo des Automaten, 2 ueberall 20,5/s, 0 wie der 6809 */
@@ -61,6 +73,9 @@ typedef struct vx_settings {
 } vx_settings;
 
 extern vx_settings vx_set;
+
+/* die Kalibrierung der eingestellten Lage */
+static inline vx_pic *vx_cur_pic(void) { return &vx_set.pic[vx_set.orient == VX_ORIENT_HORIZONTAL]; }
 
 void vx_settings_defaults(vx_settings *s);
 void vx_settings_apply_profile(vx_settings *s, int profile);
@@ -96,7 +111,8 @@ typedef struct vx_input {
 extern vx_input vx_in;
 
 void vx_input_init(void);
-void vx_input_frame(int learn);          /* einmal je Bild nach dem Lesen der Knoepfe */
+void vx_input_frame(int learn, uint8_t game_mask);   /* einmal je Bild; game_mask: Knoepfe, die das Spiel sieht */
+void vx_input_hold(void);                /* Knoepfe sperren, bis alle losgelassen sind */
 void vx_input_to_machine(sw_machine *m); /* vor jedem Interrupt */
 int  vx_input_menu_combo(void);          /* 1: Knoepfe 3+4 lange genug gehalten -> Menue */
 

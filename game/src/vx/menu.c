@@ -33,7 +33,7 @@ enum { P_MAIN, P_GRAPHICS, P_CONTROLS, P_SCREEN, P_GAME, P_N };
 enum {
     L_NONE,
     /* MAIN */
-    L_PROFILE, L_GO_GRAPHICS, L_GO_CONTROLS, L_GO_SCREEN, L_GO_GAME, L_EXIT,
+    L_PROFILE, L_ORIENT, L_GO_GRAPHICS, L_GO_CONTROLS, L_GO_SCREEN, L_GO_GAME, L_EXIT,
     /* GRAPHICS */
     L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_BUDGET, L_BRIGHT, L_HZ, L_PACE,
     /* CONTROLS */
@@ -48,10 +48,10 @@ enum {
 typedef struct page { const char *title; uint8_t lines[12]; } page;
 
 static const page PAGES[P_N] = {
-    { "OPTIONS",  { L_PROFILE, L_GO_GRAPHICS, L_GO_CONTROLS, L_GO_SCREEN, L_GO_GAME, L_EXIT } },
+    { "OPTIONS",  { L_PROFILE, L_ORIENT, L_GO_GRAPHICS, L_GO_CONTROLS, L_GO_SCREEN, L_GO_GAME, L_EXIT } },
     { "GRAPHICS", { L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_BUDGET, L_BRIGHT, L_HZ, L_PACE, L_BACK } },
     { "CONTROLS", { L_INVERT, L_SENS, L_RECAL, L_BACK } },
-    { "SCREEN",   { L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_HUD_SCALE, L_HUD_X, L_HUD_Y, L_SCREEN_RESET, L_BACK } },
+    { "SCREEN",   { L_ORIENT, L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_HUD_SCALE, L_HUD_X, L_HUD_Y, L_SCREEN_RESET, L_BACK } },
     { "GAME",     { L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_BONUS, L_OPT_MUSIC, L_BACK } },
 };
 
@@ -62,6 +62,7 @@ static const char *const SHIELD_NAME[VX_SHIELD_N] = { "GAUGE", "NUMBER" };
 static const char *const ATTRACT_NAME[VX_ATTRACT_N] = { "FULL", "SHORT" };
 static const char *const PACE_NAME[3] = { "LIKE 6809", "ARCADE", "20 FPS" };
 static const char *const OFFON[2] = { "OFF", "ON" };
+static const char *const ORIENT_NAME[VX_ORIENT_N] = { "VERTICAL", "HORIZONTAL" };
 
 /* Spieloptionen: Nummer im NOVRAM (sw_option_get/set, T.OPT) und ihre Werte, wie die
  * Optionsseite des Automaten (Star Wars Enhanced src/platform/menu.c). */
@@ -71,7 +72,7 @@ static const char *const DIFF_VALUE[4] = { "EASY", "MODERATE", "HARD", "HARDEST"
 static const char *const BSHIELDS_VALUE[4] = { "0", "1", "2", "3" };
 static const char *const MUSIC_VALUE[2] = { "YES", "NO" };
 
-static int s_active, s_page, s_sel, s_rep, s_repdir;
+static int s_active, s_page, s_sel, s_rep, s_repdir, s_fresh;   /* s_fresh: das Bild, in dem das Menue aufging (sein Knopf zaehlt nicht) */
 static vx_settings s_before;     /* zum Erkennen, ob gespeichert werden muss */
 
 int vx_menu_active(void) { return s_active; }
@@ -84,6 +85,7 @@ void vx_menu_open(sw_machine *m)
     s_sel = 0;
     s_rep = 0;
     s_before = vx_set;
+    s_fresh = 1;
 }
 
 static int nlines(int p)
@@ -119,6 +121,7 @@ static void change(sw_machine *m, int line, int d)
     case L_GO_SCREEN:   if (!d) { s_page = P_SCREEN; s_sel = 0; } break;
     case L_GO_GAME:     if (!d) { s_page = P_GAME; s_sel = 0; } break;
     case L_EXIT:        if (!d) s_active = 0; break;
+    case L_ORIENT:      vx_set.orient = step(vx_set.orient, d ? d : 1, 0, VX_ORIENT_N - 1, 1); break;
     case L_BACK:        if (!d) { s_page = P_MAIN; s_sel = 0; } break;
     case L_STARS:   if (d) { vx_set.stars = step(vx_set.stars, d, 0, VX_STARS_N - 1, 1); custom(); } break;
     case L_PLANE:   if (d) { vx_set.plane = step(vx_set.plane, d, 0, VX_PLANE_N - 1, 1); custom(); } break;
@@ -137,10 +140,10 @@ static void change(sw_machine *m, int line, int d)
     case L_INVERT:  if (d) vx_set.invert_y = !vx_set.invert_y; break;
     case L_SENS:    vx_set.sens = step(vx_set.sens, d * 50, 500, 2000, 0); break;
     case L_RECAL:   if (!d) vx_input_reset_cal(); break;
-    case L_SIZE_X:  vx_set.size_x = step(vx_set.size_x, d * 100, 4000, 24000, 0); break;
-    case L_SIZE_Y:  vx_set.size_y = step(vx_set.size_y, d * 100, 3000, 24000, 0); break;
-    case L_OFF_X:   vx_set.off_x = step(vx_set.off_x, d * 100, -8000, 8000, 0); break;
-    case L_OFF_Y:   vx_set.off_y = step(vx_set.off_y, d * 100, -8000, 8000, 0); break;
+    case L_SIZE_X:  vx_cur_pic()->size_x = step(vx_cur_pic()->size_x, d * 100, 4000, 24000, 0); break;
+    case L_SIZE_Y:  vx_cur_pic()->size_y = step(vx_cur_pic()->size_y, d * 100, 3000, 24000, 0); break;
+    case L_OFF_X:   vx_cur_pic()->off_x = step(vx_cur_pic()->off_x, d * 100, -8000, 8000, 0); break;
+    case L_OFF_Y:   vx_cur_pic()->off_y = step(vx_cur_pic()->off_y, d * 100, -8000, 8000, 0); break;
     case L_HUD_SCALE: vx_set.hud_scale = step(vx_set.hud_scale, d * 10, 500, 1200, 0); break;
     case L_HUD_X:   vx_set.hud_x = step(vx_set.hud_x, d * 100, -6000, 6000, 0); break;
     case L_HUD_Y:   vx_set.hud_y = step(vx_set.hud_y, d * 100, -6000, 6000, 0); break;
@@ -148,8 +151,7 @@ static void change(sw_machine *m, int line, int d)
         if (!d) {
             vx_settings def;
             vx_settings_defaults(&def);
-            vx_set.size_x = def.size_x; vx_set.size_y = def.size_y;
-            vx_set.off_x = def.off_x; vx_set.off_y = def.off_y;
+            *vx_cur_pic() = def.pic[vx_set.orient == VX_ORIENT_HORIZONTAL];   /* nur die eingestellte Lage */
             vx_set.hud_scale = def.hud_scale; vx_set.hud_x = def.hud_x; vx_set.hud_y = def.hud_y;
         }
         break;
@@ -181,6 +183,7 @@ static const char *label_of(const sw_machine *m, int line, char *val)
     case L_GO_SCREEN:   return "SCREEN CALIBRATION";
     case L_GO_GAME:     return "GAME OPTIONS";
     case L_EXIT:        return "SAVE AND EXIT";
+    case L_ORIENT:      strcpy(val, ORIENT_NAME[vx_set.orient]); return "PICTURE";
     case L_BACK:        return "BACK";
     case L_STARS:       strcpy(val, STARS_NAME[vx_set.stars]); return "STARS";
     case L_PLANE:       strcpy(val, PLANE_NAME[vx_set.plane]); return "NOSE AND GUNS";
@@ -215,10 +218,10 @@ static int number_of(int line)
     switch (line) {
     case L_BRIGHT: return vx_set.bright;
     case L_SENS: return vx_set.sens;
-    case L_SIZE_X: return vx_set.size_x;
-    case L_SIZE_Y: return vx_set.size_y;
-    case L_OFF_X: return vx_set.off_x;
-    case L_OFF_Y: return vx_set.off_y;
+    case L_SIZE_X: return vx_cur_pic()->size_x;
+    case L_SIZE_Y: return vx_cur_pic()->size_y;
+    case L_OFF_X: return vx_cur_pic()->off_x;
+    case L_OFF_Y: return vx_cur_pic()->off_y;
     case L_HUD_SCALE: return vx_set.hud_scale;
     case L_HUD_X: return vx_set.hud_x;
     case L_HUD_Y: return vx_set.hud_y;
@@ -250,7 +253,9 @@ static void screen_pattern(void)
     vx_line(xl, yt, xl, yb, 60);
     int32_t cx, cy, ex, ey;
     vx_map(0, 0, 0, &cx, &cy);
-    vx_map(25600, 25600 * 303 / 255 * 3 / 4, 0, &ex, &ey);   /* 100 x-Einheiten, gleich lang in y auf dem Glas */
+    /* Radius 64 x-Einheiten; auf dem Glas gleich lang sind 64 * 303 / 255 * 4 / 3 y-Einheiten (das Bild des
+     * Automaten ist 4:3 breit, aber 255 x 303 Einheiten gross). Rund, wenn die Bildgroesse stimmt. */
+    vx_map(64 * 256, 64 * 256 * 303 * 4 / (255 * 3), 0, &ex, &ey);
     int32_t rx = ex - cx, ry = ey - cy;
     /* Kreis aus 16 Strichen (Sinus in 1/1024, 22,5-Grad-Schritte) */
     static const int16_t S16[17] = { 0, 392, 724, 946, 1024, 946, 724, 392, 0, -392, -724, -946, -1024, -946, -724, -392, 0 };
@@ -303,8 +308,10 @@ void vx_menu_frame(sw_machine *m)
         else if (dir == 2) s_sel = (s_sel + 1) % n;
         else change(m, line, dir == 3 ? 1 : -1);
     }
-    if (vx_in.pressed & 1) change(m, line, 0);
-    if (vx_in.pressed & 8) {
+    const uint8_t pressed = s_fresh ? 0 : vx_in.pressed;
+    s_fresh = 0;
+    if (pressed & 1) change(m, line, 0);
+    if (pressed & 8) {
         if (s_page == P_MAIN) s_active = 0;
         else { s_page = P_MAIN; s_sel = 0; }
     }
@@ -316,7 +323,7 @@ void vx_menu_frame(sw_machine *m)
     }
 
     /* zeichnen */
-    const int32_t size = 650, lh = 1500, x0 = -12500;
+    const int32_t size = 820, lh = 1850, x0 = -14500;
     int32_t y = 15000;
     const char *t = PAGES[s_page].title;
     if (s_page == P_SCREEN) {
@@ -331,8 +338,8 @@ void vx_menu_frame(sw_machine *m)
         vx_text(-vx_text_width(size, t) / 2, 17500, size, 70, t);
         return;
     }
-    vx_text(-vx_text_width(900, t) / 2, y, 900, 110, t);
-    y -= 2400;
+    vx_text(-vx_text_width(1150, t) / 2, y, 1150, 110, t);
+    y -= 2900;
     for (int i = 0; i < n; i++) {
         char val[24];
         int l = PAGES[s_page].lines[i];
@@ -340,7 +347,7 @@ void vx_menu_frame(sw_machine *m)
         if (is_number_line(l)) itoa_s(number_of(l), val);
         int b = i == s_sel ? 120 : 55;
         vx_text(x0, y, size, b, lab);
-        if (val[0]) vx_text(x0 + 15000, y, size, b, val);
+        if (val[0]) vx_text(x0 + 15500, y, size, b, val);
         if (i == s_sel) vx_line(x0 - 1200, y + size / 2, x0 - 500, y + size / 2, 120);
         y -= lh;
     }

@@ -45,28 +45,41 @@ static int32_t s_hkx, s_hky;        /* dasselbe fuer Anzeigen (hud_scale) */
 static void map_setup(void)
 {
     /* size_x = halbe Breite (255 Einheiten), size_y = halbe Hoehe (303 Einheiten). */
-    s_kx = (int32_t)(((int64_t)vx_set.size_x << 16) / 32640);
-    s_ky = (int32_t)(((int64_t)vx_set.size_y * 2 << 16) / (303 * 256));
+    const vx_pic *p = vx_cur_pic();
+    s_kx = (int32_t)(((int64_t)p->size_x << 16) / 32640);
+    s_ky = (int32_t)(((int64_t)p->size_y * 2 << 16) / (303 * 256));
     s_hkx = (int32_t)((int64_t)s_kx * vx_set.hud_scale / 1000);
     s_hky = (int32_t)((int64_t)s_ky * vx_set.hud_scale / 1000);
 }
 
+/* In Ablenkeinheiten, wie der Spieler das Bild sieht (gedreht wird erst bei der Ausgabe,
+ * out()). */
 void vx_map(int32_t x256, int32_t y256, int hud, int32_t *dx, int32_t *dy)
 {
+    const vx_pic *p = vx_cur_pic();
     if (hud) {
-        *dx = vx_set.off_x + vx_set.hud_x + (int32_t)(((int64_t)x256 * s_hkx) >> 16);
-        *dy = vx_set.off_y + vx_set.hud_y + (int32_t)(((int64_t)y256 * s_hky) >> 16);
+        *dx = p->off_x + vx_set.hud_x + (int32_t)(((int64_t)x256 * s_hkx) >> 16);
+        *dy = p->off_y + vx_set.hud_y + (int32_t)(((int64_t)y256 * s_hky) >> 16);
     } else {
-        *dx = vx_set.off_x + (int32_t)(((int64_t)x256 * s_kx) >> 16);
-        *dy = vx_set.off_y + (int32_t)(((int64_t)y256 * s_ky) >> 16);
+        *dx = p->off_x + (int32_t)(((int64_t)x256 * s_kx) >> 16);
+        *dy = p->off_y + (int32_t)(((int64_t)y256 * s_ky) >> 16);
     }
+}
+
+/* Ein Strich an das SDK, in der Lage HORIZONTAL um 90 Grad im Uhrzeigersinn gedreht wie
+ * uvm2_draw_rotate des Kits ((x, y) -> (y, -x): was am Automaten nach rechts geht, geht
+ * auf der Vectrex nach unten; auf die Seite gelegt ist es wieder rechts). */
+static void out(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
+{
+    if (vx_set.orient == VX_ORIENT_HORIZONTAL) v_directDraw32(y0, -x0, y1, -x1, (uint8_t)b);
+    else v_directDraw32(x0, y0, x1, y1, (uint8_t)b);
 }
 
 /* ── Helligkeit ──────────────────────────────────────────────────────────── */
 /* Die Platine macht aus ZZ (0..7) einen Strom ueber 12k/24k/47k und skaliert ihn mit
  * der COLOR-Intensitaet (MAME avg_starwars_device::handler_7): Gewichte 1, 1/2, 12/47
- * in 1/256, Summe 449. vx_set.bright ist die Vectrex-Helligkeit einer normalen Linie
- * (ZZ 7? nein: ZZ 4..7 bei Intensitaet 80h ergeben rund 128). */
+ * in 1/256, Summe 449; sw_avg_intensity des Pi-Ports ganzzahlig. vx_set.bright ist die
+ * Vectrex-Helligkeit einer Intensitaet von 128 (ZZ 7 bei COLOR-Intensitaet 80h). */
 static int zz_w(unsigned zz) { return ((zz >> 2) & 1) * 256 + ((zz >> 1) & 1) * 128 + (zz & 1) * 65; }
 
 static int bright_of(unsigned zz, unsigned lum)
@@ -127,7 +140,7 @@ static void stroke(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
     vx_map(x0, y0, s_hud, &a, &c);
     vx_map(x1, y1, s_hud, &d, &e);
     if (a == d && c == e) { d++; }           /* ein Punkt (Stern, Schuss): ein winziger Strich */
-    v_directDraw32(a, c, d, e, (uint8_t)b);
+    out(a, c, d, e, b);
     vx_rstats.strokes++;
 }
 
@@ -135,7 +148,7 @@ void vx_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int bright)
 {
     if (bright <= 0) return;
     if (x0 == x1 && y0 == y1) x1++;
-    v_directDraw32(x0, y0, x1, y1, (uint8_t)(bright > 127 ? 127 : bright));
+    out(x0, y0, x1, y1, bright > 127 ? 127 : bright);
     vx_rstats.strokes++;
 }
 
@@ -333,6 +346,8 @@ static int s_crawl_seen;        /* im vorigen Bild stand Lauftext */
 static int s_logo_t;            /* Bilder seit Beginn des Lauftexts */
 
 static int s_hiscore_seen;      /* im vorigen Bild stand die Highscore-Tabelle (auch nach dem Spiel, Phase 0D/0E) */
+static int s_hs_t;              /* Bilder, seit die Tabelle steht */
+#define HS_PAGE 150             /* 3 s je Haelfte der Tabelle */
 static int phase_hiscore(void) { return s_hiscore_seen || (s_phase >= SW_PHSHIS && s_phase <= SW_PHSHIS + 1); }
 static int phase_banner(void)  { return s_phase >= SW_PHSBNR && s_phase <= SW_PHSBNR + 1; }
 static int phase_attract(void) { return s_phase >= SW_PHSBNR && s_phase <= SW_PHSHIS + 1; }
@@ -397,7 +412,9 @@ static unsigned bt_rank(unsigned tag)
     case SW_TAG_XPLD:    return 10;
     case SW_TAG_PANEL:   return 20;
     case SW_TAG_SPMESS:  return 30 + (key & 0x1f);          /* Lauftext: die alten, fernen Zeilen zuerst */
-    case SW_TAG_MESS:    return key == 0x3ff ? 255 : 70 + (key & 0x7f) / 2;
+    case SW_TAG_MESS:    if (key == 0x3ff) return 255;
+                         if (key == SW_MS_FLI || key == SW_MS_RF2) return 205;  /* Titel der Anleitung, der Highscores */
+                         return 70 + (key & 0x7f) / 2;
     case SW_TAG_HISCORE: return key >= 0x3fe ? 255 : 200 - (key >> 2);   /* Zeile 10 vor Zeile 1 */
     case SW_TAG_BANNER:  return 210;
     default:             return 255;
@@ -479,8 +496,13 @@ static int tag_hidden(unsigned tag, int *hud)
     s_dim = 256;
     if (s_short) {
         if ((sec == SW_TAG_SCORE || sec == SW_TAG_COIN) && (phase_attract() || phase_hiscore())) return 1;
-        if (phase_hiscore() && sec == SW_TAG_MESS && (key <= SW_MS_CPZ || key == SW_MS_STR)) return 1;
+        if (phase_hiscore() && sec == SW_TAG_MESS && key <= SW_MS_CRD + 1) return 1;   /* Copyright, GAME OVER, Muenzen, Credits, PULL TRIGGER */
+        /* Titel und zehn Zeilen sind rund 540 Striche, das Doppelte eines 50-Hz-Bildes:
+         * die Plaetze 1-5 und 6-10 wechseln sich ab (HS_PAGE Bilder je Haelfte). */
+        if (phase_hiscore() && sec == SW_TAG_HISCORE && key < 0x3fe && ((key >> 2) / 5) != (unsigned)((s_hs_t / HS_PAGE) & 1)) return 1;
         if (phase_ins() && sec == SW_TAG_MESS && key >= INS_ITEM[0] && key < ins_first_shown()) return 1;
+        /* die Schildzahl in Punkt 1 ("FOR 6 COLLISIONS") ist eine Meldung fuer sich (FLZ + 1) */
+        if (phase_ins() && sec == SW_TAG_MESS && key == SW_MS_FLZ + 1 && ins_first_shown() > INS_ITEM[0]) return 1;
         if (phase_banner() && s_crawl_seen) {
             if (sec == SW_TAG_STAR) return 1;
             if (sec == SW_TAG_BANNER) {
@@ -600,6 +622,7 @@ void vx_render_frame(const sw_machine *m)
 done:
     bt_finish();
     s_hiscore_seen = hisc;
+    s_hs_t = hisc ? s_hs_t + 1 : 0;
     s_ins_max = phase_ins() ? ins_max : 0;
     /* Lauftext: ab seinem ersten Bild zaehlt das Ausblenden des Logos. */
     s_crawl_seen = crawl && phase_banner();

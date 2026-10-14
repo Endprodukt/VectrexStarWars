@@ -66,11 +66,20 @@ static uint8_t to_adc(int a)
     return (uint8_t)(v < 1 ? 1 : (v > 255 ? 255 : v));
 }
 
-void vx_input_frame(int learn)
+/* Nach dem Menue: kein Knopf zaehlt, bis alle losgelassen sind (sonst startete der
+ * Knopf, der das Menue schloss, gleich ein Spiel). */
+static int s_hold;
+void vx_input_hold(void) { s_hold = 1; }
+
+void vx_input_frame(int learn, uint8_t game_mask)
 {
     uint8_t b = v_readButtons();
     v_readJoystick1Analog();
     b &= 0x0f;
+    if (s_hold) {
+        if (b) b = 0;
+        else s_hold = 0;
+    }
     vx_in.pressed = (uint8_t)(b & ~vx_in.buttons);
     vx_in.buttons = b;
     vx_in.jx = currentJoy1X;
@@ -113,16 +122,21 @@ void vx_input_frame(int learn)
     }
     vx_in.ax = (int16_t)ax;
     vx_in.ay = (int16_t)ay;
-    /* Joch: links ist das untere Ende (wie MAME, Kanal 1); Joch zu sich gezogen hebt die
-     * Nase. Knueppel nach oben = Fadenkreuz nach oben, solange invert_y aus ist. */
+    /* Joch: links ist das untere Ende (wie MAME, Kanal 1). Nicken (Kanal 0): ein hoher Wert
+     * hebt das Fadenkreuz; so ist Knueppel nach oben = Fadenkreuz nach oben (im Simulator
+     * geprueft 2026-10-14). invert_y: wie das Joch des Automaten bzw. MAMEs Pfeil nach oben,
+     * nach vorn gedrueckt senkt die Nase, das Fadenkreuz geht nach unten. */
     vx_in.adc_x = to_adc(ax);
-    vx_in.adc_y = to_adc(vx_set.invert_y ? ay : -ay);
+    vx_in.adc_y = to_adc(vx_set.invert_y ? -ay : ay);
 
+    /* Das Spiel sieht nur die Knoepfe in game_mask: im Attract oeffnet Knopf 1 das Menue
+     * (main.c) und startet das Spiel nicht. Die Tastenkombination 3+4 zaehlt davon unberuehrt. */
+    const uint8_t bm = (uint8_t)(b & game_mask);
     uint8_t in0 = 0xff, in1 = 0xff;
-    if (b & 1) in0 &= (uint8_t)~SW_IN0_LFIRE;
-    if (b & 8) in0 &= (uint8_t)~SW_IN0_RFIRE;
-    if (b & 2) in1 &= (uint8_t)~SW_IN1_LTHUMB;
-    if (b & 4) in1 &= (uint8_t)~SW_IN1_RTHUMB;
+    if (bm & 1) in0 &= (uint8_t)~SW_IN0_LFIRE;
+    if (bm & 8) in0 &= (uint8_t)~SW_IN0_RFIRE;
+    if (bm & 2) in1 &= (uint8_t)~SW_IN1_LTHUMB;
+    if (bm & 4) in1 &= (uint8_t)~SW_IN1_RTHUMB;
     vx_in.in0 = in0;
     vx_in.in1 = in1;
 
