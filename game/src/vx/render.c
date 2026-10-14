@@ -723,3 +723,6 @@ void vx_rc_dump(void)
     printf("rc: %d routines, %d ok, %d items, %u misses, glyph h %d adv %d\n", s_rc_n, ok, items, vx_rc_misses, s_glyph_h, s_glyph_adv);
 }
 #endif
+
+/* Die Phase des Spiels, in der das letzte Bild gezeichnet wurde (Diagnose, plat.c). */
+uint8_t vx_render_phase(void) { return s_phase; }

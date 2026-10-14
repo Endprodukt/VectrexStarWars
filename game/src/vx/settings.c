@@ -113,7 +113,7 @@ int vx_settings_load_from(const char *path)
     uint32_t n = vx_file_read(path, s_buf, sizeof s_buf - 1);
     if (!n) return 0;
     s_buf[n] = 0;
-    field f[48];
+    static field f[48];      /* statisch: darunter laeuft noch FatFs, Kern 0 hat 4 KB Stack */
     int nf = fields(&vx_set, f);
     char *p = (char *)s_buf;
     while (*p) {
@@ -156,7 +156,7 @@ static int put_int(char *d, int32_t v)
 
 int vx_settings_save(void)
 {
-    field f[48];
+    static field f[48];      /* statisch: darunter laeuft noch FatFs, Kern 0 hat 4 KB Stack */
     int nf = fields(&vx_set, f);
     int p = 0;
     for (int i = 0; i < nf && p < (int)sizeof s_buf - 40; i++) {

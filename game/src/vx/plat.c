@@ -49,3 +49,33 @@ uint8_t *vx_big_buffer(uint32_t bytes)
 uint32_t vx_list_cycles(void) { return uvm2_list_cycles(); }
 
 uint32_t vx_list_room(void) { return uvm2_list_room(); }
+
+/* Zwei Zeilen des Spiels im Diagnose-HUD des Kits (Knoepfe 1+4 zwei Sekunden halten,
+ * uvm2_hud.c): S Striche je Bild, B weggelassene Tags (Budget), L Bilder mit voller
+ * Liste, P Phase des Spiels. Das SDK zeigt darueber Bildrate und Buszyklen (F, C). */
+extern uint32_t vx_budget_dropped;
+uint8_t vx_render_phase(void);
+
+static char *put_u(char *p, uint32_t v)
+{
+    char t[10];
+    int n = 0;
+    do { t[n++] = (char)('0' + v % 10u); v /= 10u; } while (v && n < 10);
+    while (n) *p++ = t[--n];
+    return p;
+}
+
+void uvm2_hud_game(uint32_t frames, uint32_t us, char lines[2][32])
+{
+    (void)frames; (void)us;
+    char *p = lines[0];
+    *p++ = 'S'; p = put_u(p, vx_rstats.strokes);
+    *p++ = ' '; *p++ = 'B'; p = put_u(p, vx_budget_dropped);
+    *p++ = ' '; *p++ = 'L'; p = put_u(p, vx_rstats.list_full);
+    *p = 0;
+    p = lines[1];
+    static const char HEX[] = "0123456789ABCDEF";
+    const uint8_t ph = vx_render_phase();
+    *p++ = 'P'; *p++ = HEX[ph >> 4]; *p++ = HEX[ph & 15];
+    *p = 0;
+}
