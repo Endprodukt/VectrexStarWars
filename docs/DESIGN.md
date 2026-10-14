@@ -164,3 +164,10 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
   Bild etwas anders. Das Kit sagt es in CLAUDE.md, Invariante 4 ("stroke reordering ... measured as a
   shimmer"). Der Puffer bleibt (Verdeckung, Kosten je Tag), die Reihenfolge ist die des Automaten. Lehre:
   nichts umsortieren, was von Bild zu Bild stabil sein muss; sparen nur, was wegbleiben darf.
+- **Punkte und Feuerbaelle** (2026-10-14, vierter Test): Punkte (Laenge 0) waren auf der Roehre mal da, mal
+  nicht: zu kurze Rampe. Jetzt Striche von DOT_LEN = 64 Einheiten; die Punktmuster des Todessterns (DSTAR 3,
+  bis 260) nur jeder zweite nach Nummer (stabil, die Zahl je Bild ist konstant). Das Budget laesst Sterne
+  nicht mehr weg (STAR aus bt_rank): das Weglassen je nach Bild war das "in and out of existence". Feuerbaelle
+  (SHOT, 52 Striche): jeder zweite Strich, Helligkeit x 1,5, keine Tiefenstufe. RELEARN STICK als Durchgang
+  mit Anzeige (input.c relearn_step): Reichweite ab +-32 waechst mit den Ausschlaegen, die Mitte ist die Lage
+  beim Loslassen (wartet bis 10 s darauf).

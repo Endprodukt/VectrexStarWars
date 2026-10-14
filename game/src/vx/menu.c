@@ -26,8 +26,6 @@
 
 #include "game/game.h"
 
-void vx_input_reset_cal(void);
-
 enum { P_MAIN, P_GRAPHICS, P_CONTROLS, P_SCREEN, P_GAME, P_N };
 
 enum {
@@ -314,6 +312,26 @@ static void controls_view(void)
     int32_t qx = cx + vx_in.jx * r / 128, qy = cy + vx_in.jy * r / 128;
     vx_line(qx - 150, qy - 150, qx + 150, qy + 150, 60);
     vx_line(qx - 150, qy + 150, qx + 150, qy - 150, 60);
+    /* was gelernt ist, und der Durchgang von RELEARN STICK */
+    char t[64], n[12];
+    int k = 0;
+    const char *s = "CENTER ";
+    while (*s) t[k++] = *s++;
+    itoa_s(vx_set.cal_cx, n); for (const char *c = n; *c; c++) t[k++] = *c; t[k++] = ' ';
+    itoa_s(vx_set.cal_cy, n); for (const char *c = n; *c; c++) t[k++] = *c;
+    s = "  RANGE "; while (*s) t[k++] = *s++;
+    itoa_s(vx_set.cal_minx, n); for (const char *c = n; *c; c++) t[k++] = *c; t[k++] = ' ';
+    itoa_s(vx_set.cal_maxx, n); for (const char *c = n; *c; c++) t[k++] = *c; t[k++] = ' ';
+    itoa_s(vx_set.cal_miny, n); for (const char *c = n; *c; c++) t[k++] = *c; t[k++] = ' ';
+    itoa_s(vx_set.cal_maxy, n); for (const char *c = n; *c; c++) t[k++] = *c;
+    t[k] = 0;
+    vx_text(-14500, -17000, 520, 55, t);
+    if (vx_in.relearn) {
+        vx_text(-14500, -8500, 650, 120, "MOVE STICK ALL WAYS");
+        vx_text(-14500, -10300, 650, 120, "THEN LET IT GO");
+        itoa_s((vx_in.relearn + 49) / 50, n);
+        vx_text(-14500, -12100, 650, 120, n);
+    }
 }
 
 void vx_menu_frame(sw_machine *m)

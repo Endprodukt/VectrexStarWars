@@ -36,6 +36,7 @@ vx_input vx_in;
 #define COMBO_FRAMES 25     /* 0,5 s: Knoepfe 3+4 zum Menue */
 
 static int s_still, s_lastx, s_lasty, s_combo, s_cal_dirty;
+static void relearn_step(int x, int y, int still);
 
 void vx_input_init(void)
 {
@@ -99,6 +100,7 @@ void vx_input_frame(int learn, uint8_t game_mask)
     if (dx <= STILL_MAX && dy <= STILL_MAX) { if (s_still < STILL_FRAMES) s_still++; }
     else s_still = 0;
     s_lastx = x; s_lasty = y;
+    relearn_step(x, y, s_still >= 10);
     vx_in.learning = 0;
     if (learn && s_still >= STILL_FRAMES && x - vx_set.cal_cx < REST_NEAR && vx_set.cal_cx - x < REST_NEAR &&
         y - vx_set.cal_cy < REST_NEAR && vx_set.cal_cy - y < REST_NEAR) {
@@ -159,13 +161,43 @@ void vx_input_to_machine(sw_machine *m)
 }
 
 /* Menue RELEARN STICK: alles Gelernte vergessen, Reichweite zurueck auf den Startwert. */
+/* Menue RELEARN STICK: ein Durchgang von RELEARN_FRAMES Bildern (3 s). Die Reichweite faengt
+ * klein an (RELEARN_START) und waechst mit jedem Ausschlag, den der Spieler macht; am Ende, wenn
+ * der Knueppel losgelassen ist (nahe der Mitte und still), wird seine Lage die Mitte. Vorher
+ * (2026-10-14) setzte RELEARN nur auf die Startwerte zurueck, und man sah nichts davon
+ * ("macht nichts?"). Das Menue zeigt den Durchgang (controls_view). */
+#define RELEARN_FRAMES 150
+#define RELEARN_START  32
+static int s_relearn, s_relearn_wait;
+
 void vx_input_reset_cal(void)
 {
     vx_set.cal_known = 0;
     vx_set.cal_cx = vx_set.cal_cy = 0;
-    vx_set.cal_minx = vx_set.cal_miny = -CAL_START;
-    vx_set.cal_maxx = vx_set.cal_maxy = CAL_START;
+    vx_set.cal_minx = vx_set.cal_miny = -RELEARN_START;
+    vx_set.cal_maxx = vx_set.cal_maxy = RELEARN_START;
     s_still = 0;
+    s_relearn = RELEARN_FRAMES;
+    s_cal_dirty = 1;
+}
+
+/* je Bild aus vx_input_frame: x, y roh, still: seit einigen Bildern unbewegt */
+static void relearn_step(int x, int y, int still)
+{
+    if (!s_relearn) return;
+    const int rest = still && x > -REST_NEAR && x < REST_NEAR && y > -REST_NEAR && y < REST_NEAR;
+    if (s_relearn == 1 && !rest && ++s_relearn_wait < 500) return;    /* noch nicht losgelassen: warten (bis 10 s) */
+    s_relearn--;
+    vx_in.relearn = (uint8_t)s_relearn;
+    if (s_relearn) return;
+    /* das Ende: losgelassen? dann ist das die Mitte */
+    if (rest) {
+        vx_set.cal_cx = x;
+        vx_set.cal_cy = y;
+    }
+    vx_set.cal_known = 1;
+    s_cal_dirty = 1;
+    s_relearn_wait = 0;
 }
 
 int vx_input_cal_dirty(void)

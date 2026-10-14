@@ -119,6 +119,7 @@ typedef struct vx_input {
     uint8_t adc_x, adc_y;   /* was das Joch des Automaten liefern wuerde */
     uint8_t in0, in1;       /* Schalter des Automaten (aktiv LOW) */
     uint8_t learning;       /* 1: Ruhelage wird gerade nachgefuehrt */
+    uint8_t relearn;        /* Bilder, die der Durchgang RELEARN STICK noch laeuft (0: keiner) */
 } vx_input;
 
 extern vx_input vx_in;
@@ -126,6 +127,7 @@ extern vx_input vx_in;
 void vx_input_init(void);
 void vx_input_frame(int learn, uint8_t game_mask);   /* einmal je Bild; game_mask: Knoepfe, die das Spiel sieht */
 void vx_input_hold(void);                /* Knoepfe sperren, bis alle losgelassen sind */
+void vx_input_reset_cal(void);           /* RELEARN STICK: Reichweite und Mitte neu lernen (3 s) */
 void vx_input_to_machine(sw_machine *m); /* vor jedem Interrupt */
 int  vx_input_menu_combo(void);          /* 1: Knoepfe 3+4 lange genug gehalten -> Menue */
 

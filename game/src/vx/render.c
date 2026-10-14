@@ -223,6 +223,9 @@ typedef struct bt_ent {
 static bt_ent s_bt[BT_SIZE];
 static bt_ent *s_bt_cur;        /* der Tag, der gerade gezeichnet wird */
 static int s_depth;
+static unsigned s_shot_n;       /* Striche des laufenden Feuerballs */
+static unsigned s_dot_n;        /* Punkte des laufenden Tags */
+#define DOT_LEN 64              /* Ablenkeinheiten: ein Punkt als Strich dieser Laenge (halbe VPy-Einheit) */
 #define DEPTH_FAR  112          /* 1/256: die ferne Stufe, 1,5 unter der mittleren (168), die 1,5 unter 256 */
 #define DEPTH_MID  168
 #define DEPTH_STAR 160
@@ -234,7 +237,8 @@ static int depth_factor(void)
 {
     switch (s_sec) {
     case SW_TAG_STAR: return DEPTH_STAR;
-    case SW_TAG_OBJECT: case SW_TAG_SHOT: case SW_TAG_XPLD: case SW_TAG_PANEL:
+    case SW_TAG_SHOT: return 256;           /* Feuerbaelle: immer hell, sie muessen auffallen (s. stroke) */
+    case SW_TAG_OBJECT: case SW_TAG_XPLD: case SW_TAG_PANEL:
     case SW_TAG_DSTAR:
         if (s_sec == SW_TAG_DSTAR && s_key != 3) return 256;    /* nur der Anflug, nicht Auswahl und Explosion */
         if (!s_bt_cur || !s_bt_cur->ext) return 256;             /* zum ersten Mal zu sehen: hell */
@@ -265,6 +269,14 @@ static void stroke(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
         }
         b = b * depth_factor() >> 8;
     }
+    /* Feuerbaelle der Gegner (52 Striche je Ball): jeder zweite Strich, dafuer anderthalbmal so
+     * hell (Besitzer 2026-10-14: "etwas reduzieren im Detail, aber deutlich heller"). Das Bild
+     * des Balls ist eine feste ROM-Routine (VRGNB), die Auswahl nach Nummer ist stabil. */
+    if (s_sec == SW_TAG_SHOT) {
+        if (s_shot_n++ & 1) return;
+        b = b * 3 / 2;
+        if (b > 127) b = 127;
+    }
     stroke_raw(x0, y0, x1, y1, b);
 }
 
@@ -279,7 +291,18 @@ static void stroke_raw(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
     int32_t a, c, d, e;
     vx_map(x0, y0, s_hud, &a, &c);
     vx_map(x1, y1, s_hud, &d, &e);
-    if (a == d && c == e) { d++; }           /* ein Punkt (Stern, Schuss): ein winziger Strich */
+    /* Ein Punkt (Stern, Treffer, Muster auf dem Todesstern): ein Strich von DOT_LEN, denn ein
+     * noch kuerzerer leuchtet auf der Roehre nicht verlaesslich (die Rampe ist zu kurz, der
+     * Punkt ist mal da, mal nicht; Besitzer 2026-10-14). */
+    {
+        const int32_t ddx = d > a ? d - a : a - d, ddy = e > c ? e - c : c - e;
+        if (ddx < DOT_LEN && ddy < DOT_LEN) {
+            /* die Punktmuster auf dem Todesstern (Anflug, bis 260 Punkte): nur jeder zweite,
+             * stabil nach Nummer ("lieber weniger, aber dann auch da", Besitzer 2026-10-14) */
+            if (s_sec == SW_TAG_DSTAR && s_key == 3 && (s_dot_n++ & 1)) { vx_rstats.skipped++; return; }
+            d = a + DOT_LEN; e = c;
+        }
+    }
     if (s_bt_cur) {                          /* die Ausdehnung des Tags, fuer die Tiefe im naechsten Bild */
         bt_ent *t = s_bt_cur;
         const int32_t lx = a < d ? a : d, hx = a < d ? d : a, ly = c < e ? c : e, hy = c < e ? e : c;
@@ -598,8 +621,10 @@ static unsigned bt_rank(unsigned tag)
     /* Nur Schmuck darf fehlen, nie Inhalt (Vorgabe 2026-10-14: "lieber Sterne raus", ein Logo
      * ohne ST oder fehlende Zeilen sind schlimmer als ein langsameres Bild): Sterne, dann die
      * Truemmer von Explosionen. Text, Logo, Schiffe, Graben, Anzeigen bleiben immer. */
+    /* Sterne NICHT mehr: fielen sie je nach Bild weg, blinkten die Punkte auf der Oberflaeche
+     * des Todessterns ("in and out of existence", Besitzer 2026-10-14). Lieber weniger Sterne
+     * (Einstellung STARS), aber die bleiben da. */
     switch (SW_TAG_SECTION(tag)) {
-    case SW_TAG_STAR: case SW_TAG_STARSEC: return 0;
     case SW_TAG_XPLD:    return 10;
     default:             return 255;
     }
@@ -1007,6 +1032,8 @@ void vx_render_frame(const sw_machine *m)
             if (t != tag || ops == 0) {
                 tag = t;
                 hidden = tag_hidden(tag, &s_hud);
+                s_shot_n = 0;
+                s_dot_n = 0;
                 if (t == SW_TAG(SW_TAG_DSTAR, 4)) xp_plan(m, pc, t);
                 bt_open(tag);
                 if (s_bt_cur && s_bt_cur->drop) hidden = 1;

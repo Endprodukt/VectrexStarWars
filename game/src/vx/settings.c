@@ -27,7 +27,7 @@ void vx_settings_apply_profile(vx_settings *s, int profile)
         s->attract = VX_ATTRACT_FULL; s->budget = 0; s->trench = VX_TRENCH_FULL; s->occl = 0; s->depth = 0;
         break;
     case VX_PROF_BALANCED:      /* der Standard: was kaum fehlt, faellt weg */
-        s->stars = VX_STARS_HALF; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_NUMBER;
+        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_NUMBER;
         s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = 1;
         break;
     case VX_PROF_SMOOTH:        /* so ruhig wie moeglich */

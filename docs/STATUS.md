@@ -23,8 +23,14 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
   vorigen Bild (nah = hell), die langen Grabenlinien in drei Stuecken zum Fluchtpunkt hin dunkler, Sterne
   gedimmt; die Catwalks stuft das Spiel selbst ab. Kostet rund 10 % (Z-Wechsel, geteilte Linien).
 - Farbe 0 (schwarz am Automaten) ist unsichtbar: zerstoerte Bunker und Turmspitzen verschwinden.
+- Feuerbaelle der Gegner: jeder zweite Strich, anderthalbmal so hell, nie gedimmt. Punkte (Sterne, Muster auf
+  dem Todesstern) als Striche von 64 Einheiten, damit sie auf der Roehre sicher leuchten; auf dem Todesstern
+  nur jeder zweite. Das Budget laesst keine Sterne mehr weg (sie blinkten sonst), nur noch Truemmer;
+  BALANCED hat ein Viertel der Sterne.
+- RELEARN STICK ist ein Durchgang von 3 s mit Anzeige (Knueppel in alle Richtungen, dann loslassen), die
+  Seite CONTROLS zeigt Mitte und Reichweite.
 - Knueppel selbstkalibrierend, INVERT Y unter CONTROLS; Menue Knopf 1 im Attract / Knoepfe 3+4.
-- SD-Karte: `Star Wars.um2` (150 MHz) und `Star Wars 300.um2`. Image 500 KB von 520; Kommandoliste 12288.
+- SD-Karte: `Star Wars.um2` (150 MHz) und `Star Wars 300.um2`. Image 505 KB von 520; Kommandoliste 12288.
 
 ## Messwerte (host_cost.c, BALANCED, VERTICAL; 30000 Zyklen = 50 Hz)
 
@@ -35,8 +41,8 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 | Anleitung (08, zwei Punkte je Seite) | 21k | 53k | 29 % |
 | Highscores (0C), Auswahl (0E) | 39-42k | 44k | immer (~36 Bilder/s) |
 | Weltraum (20) | 21k | 36k | 5 % |
-| Oberflaeche (26) | 24k | 36k | 5 % |
-| Graben Welle 1 (30) | 28k | 48k | 35 % |
+| Oberflaeche (26) | 19k | 33k | 5 % |
+| Graben Welle 1 (30) | 27k | 48k | 24 % |
 | Initialen (3A) | 37k | 42k | immer |
 
 ## Bekannte Grenzen und offene Fragen
@@ -52,6 +58,8 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 - Graben mit Catwalks (ab Welle 4) liegt im Mittel am Budget; moeglich: Catwalks selbst vereinfachen,
   Paneele nur nah zeichnen.
 - Zerstoerung der Bunker (Farbe 0) nur im Code geprueft, nicht gespielt.
+- Ob die Punkte (64 Einheiten) auf der Roehre jetzt stehen, ist am Geraet zu pruefen; wenn nicht, DOT_LEN
+  in render.c erhoehen.
 - Keine Zwischenbilder.
 - Ungeklaert: Nachricht "84" des Besitzers.
 
