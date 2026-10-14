@@ -1,0 +1,51 @@
+# Weitermachen
+
+## Einrichten (einmal)
+
+```
+git clone --recurse-submodules https://github.com/tullulah/uvmc2-starter-kit.git uvmc2-starter-kit
+cp -r F:/VectrexDeepSeaHorror/uvmc2-starter-kit/third_party/pico-sdk uvmc2-starter-kit/third_party/   # pico-sdk 2.2.0
+mkdir -p sdcard/roms sdcard/config && cp D:/Mame/roms/starwars.zip sdcard/roms/                      # ROMs fuer den PC
+cp C:/msys64/mingw64/bin/SDL2.dll game/build/                                                       # nach dem ersten Bau
+```
+
+## Bauen und messen (Git Bash)
+
+```
+source tools/env.sh && cd game
+mingw32-make host cost uvm2 < /dev/null
+```
+
+Simulator: `build/sw_host.exe` (Tasten: Pfeile, Y/Z/Leer = Knopf 1, X, C, V = 2-4, M = 3+4; F2 Foto).
+
+Ohne Fenster (Fotos nach `../shots/`, gitignored):
+```
+SW_HEADLESS=1 SW_NOSAVE=1 SW_LAST=2500 SW_FRAMES=300,1100 SW_OUT=../shots/a ./build/sw_host.exe
+```
+
+Kosten (Buszyklen je Bild, je Phase, mit dem echten Strichgenerator):
+```
+SW_NOSAVE=1 SW_LAST=2500 ./build/sw_cost.exe                       # Attract
+SW_IN="$(cat ../shots/play.txt)" SW_NOSAVE=1 SW_LAST=9000 ./build/sw_cost.exe   # gespielt
+```
+Ein Spielskript erzeugen (Knopf 4 startet, Knopf 1 oeffnet im Attract das Menue!):
+```
+python -I -c "import random;random.seed(3);p=['300-305:b=8','400-405:b=8','450-455:b=8'];f=500
+while f<9000:
+  n=random.randint(20,60);p.append('%d-%d:jx=%d,jy=%d,b=%d'%(f,f+n-1,random.choice([-100,-60,0,60,100]),random.choice([-90,-40,0,40,90]),8 if random.random()<0.6 else 0));f+=n
+open('../shots/play.txt','w').write(';'.join(p))"
+```
+
+Weitere Schalter: `SW_SET="profile 0,orient 1"` (Einstellungen wie in der Datei), `SW_TAGDUMP=bild,...`
+(Striche je Tag), `SW_REGDUMP=bild` (Zyklen je VIA-Register, nur sw_cost), `SW_CSV=1` (eine Zeile je Bild),
+`SW_RCDUMP=runde` (Routinen-Cache der Schrift).
+
+## Auf die Karte
+
+`mingw32-make sd < /dev/null` -> `build_uvm2/sd/Star Wars.um2`; dazu `roms/starwars.zip` (eigener MAME-Satz) auf
+die Karte. `config/STARWARS.CFG` und `config/STARWARS.NV` schreibt das Spiel selbst.
+
+## Naechste Schritte
+
+Siehe `docs/STATUS.md`, "Aufgaben". Am Geraet zuerst das HUD (Knoepfe 1+4 zwei Sekunden halten): F = Bildrate,
+C = Buszyklen je Bild, D = verworfene Befehle (muss 0 sein), dazu S/B/L/P dieses Spiels.

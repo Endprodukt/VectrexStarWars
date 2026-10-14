@@ -1,0 +1,105 @@
+# Star Wars fuer Vectrex – Architektur und Entscheidungen
+
+## Ziel (Vorgaben des Besitzers, 2026-10-14)
+
+- Star Wars (Atari 1983) aus dem bereits nach C uebersetzten Spiel (Star Wars Enhanced) auf Vectrex + UVMC2,
+  mit dem UVMC2 Starter Kit. Ein **unabhaengiger Port**: nichts aus den Enhanced-Erweiterungen.
+- **Moeglichst flackerfrei** und fluessig. Kompromisse sind erlaubt, solange sie im Optionsmenue schaltbar sind.
+  Wer will, spielt die Arcade-Fassung (alles gezeichnet) und nimmt das Flackern in Kauf.
+- Zeichenroutinen und die grossen Textseiten des Attract anpassen, ueberladene Bilder entschaerfen.
+- Steuerung wie im Enhanced-Build (Joch exakt durchgereicht, Ruhelage = Mitte), aber automatisch kalibriert.
+- Kalibriermodus fuer Bildgroesse, Lage (je Konsole verschieden) und Lage der Anzeigen.
+- Sparen: Schild nur als Zahl, Nase und Fluegel (Kanonen) optional, weniger Sterne.
+- Attract (2026-10-14, im Lauf praezisiert): Highscore-Seite ohne alles ueber "PRINCESS LEIA'S REBEL FORCE" und
+  unter der Tabelle; STAR-WARS-Bild ohne Punkte und Welle oben; beim Lauftext das Logo frueher ausblenden und
+  die Sterne dahinter weg.
+- Zwei Bildlagen als Einstellung: VERTICAL (Vectrex steht normal, Bild fuellt den hohen Schirm) und HORIZONTAL
+  (Bild gedreht, Vectrex auf der Seite). Einstellungen im Attract mit Knopf 1.
+- Starter Kit aktualisiert: frischer Klon (Kit b89ccd7, SDK 7698696, 2026-10-14) in `uvmc2-starter-kit/`.
+
+## Aufbau
+
+```
+game/src/sw/        der Automat in C (Kopie aus F:\Star Wars New\src, Stand 90b1990)
+  core/             Speicherbild sw_machine (RAM, VG-RAM, NOVRAM, Math Box, Eingaenge), Symbole, Tags
+  game/             alle Routinen des Hauptprogramms (WSINT, WSMAIN, Phasen, Objekte, Graben, ...)
+  mbox/             Math-Box-Programme (aus SWMP.MAC erzeugt)
+  avg/              nur noch die Zeichenzeit des AVG (fuer GAME SPEED = LIKE 6809)
+  rom/romset.h      ROM-Struktur (verkleinert, ab 0x6000)
+game/src/vx/        der Vectrex-Teil
+  main.c            Echtzeit -> 246-Hz-Interrupts des Spiels; je 50-Hz-Bild zeichnen
+  render.c          AVG-Displayliste -> v_directDraw32; Tags, Kuerzungen, Budget, Drehung
+  input.c           Knueppel -> Joch (selbstkalibrierend), Knoepfe -> Schalter
+  menu.c            Optionsmenue, Kalibrierbild
+  settings.c        config/STARWARS.CFG, config/STARWARS.NV (NOVRAM)
+  romload.c         ROMs aus roms/starwars1.zip, starwars.zip, starwar1.zip (CRC)
+  plat.c            SD, PSRAM, Zeit, HUD-Zeilen (nur UVMC2)
+game/host/          Simulator (SDL), Kostenmessung (echter Strichgenerator), Plattform am PC
+```
+
+### Takt
+
+Wie im Pi-Port: der 246,09-Hz-Interrupt (WSINT) laeuft nach Echtzeit (Haupttakt 12,096 MHz, 49152 Takte je
+Interrupt), die Hauptschleife rechnet mit `steady_frames` im festen Takt ihrer Phase (13 bis 20 Runden je
+Sekunde, Mittel des Automaten). Der Vectrex zeichnet unabhaengig davon 50-mal je Sekunde die Displayliste, die
+gerade gilt (VG-RAM ab Adresse 0, wie der AVG). Das Bild steht also ruhig, auch wenn das Spiel langsamer rechnet;
+Bewegungen springen im Takt des Spiels wie am Automaten (Zwischenbilder: offen, siehe STATUS).
+
+### Renderer
+
+Ganzzahliger AVG-Interpreter (Positionen in 1/256 AVG-Einheit). Jedes Wort des VG-RAM traegt einen Tag
+(`core/tags.h`: welche Routine es schrieb). Darueber entscheidet `tag_hidden` je Bild:
+
+| Einstellung | wirkt auf |
+|---|---|
+| STARS ALL/HALF/QUARTER/OFF | SW_TAG_STAR (Schluessel = Sternnummer) |
+| NOSE AND GUNS ON/GUNS/NOSE/OFF | SW_TAG_PLANE (0 Nase, 1-4 Kanonen) |
+| SHIELD GAUGE/NUMBER | SW_TAG_SCORE 3 (Titel und Balken); 4 die Ziffer, 5 SHIELDS GONE (Tags in gas.c) |
+| ATTRACT TEXT FULL/SHORT | Highscore-, Banner-, Anleitungsseite (siehe unten) |
+| BUDGET LIMIT | Tags nach Rang weglassen, bis das Bild ins Budget passt |
+
+Clipping auf das Bild des Automaten (VGEDG: +-127,5 x -153..+150 AVG-Einheiten) passiert hier, das SDK schneidet
+nicht. Abbildung: `size_x` = halbe Breite des Automatenbildes, `size_y` = halbe Hoehe, in Ablenkeinheiten
+(v_directDraw32), je Lage (VERTICAL/HORIZONTAL) eine Kalibrierung. HORIZONTAL dreht bei der Ausgabe
+(x, y) -> (y, -x), wie `uvm2_draw_rotate` des Kits.
+
+### Budget (Messwerte 2026-10-14, `host_cost.c`)
+
+- Ein 50-Hz-Bild hat 30000 Buszyklen. Gemessen mit dem Strichgenerator des Kits: **rund 46 Zyklen je Rampe**
+  (Sample-and-Hold-Fenster, nicht die Laenge: halbe Bildgroesse spart nur 4 %). Ein Strich mit Sprung davor sind
+  zwei Rampen.
+- Text: die Schrift des Automaten ist im ROM schon bestmoeglich verkettet (Glyphen teilen sich Enden per JMPL);
+  ein Textstrich kostet mit Sprung **rund 80 Zyklen**, also passen nur ~80 Zeichen in ein 50-Hz-Bild.
+- **Raster-Schrift ueber das Schieberegister (wie das BIOS) gemessen und verworfen**: bei der Schriftgroesse des
+  Automaten reicht die Rampengeschwindigkeit nicht fuer mehr als ein Zeichen je Rampe, jede Zeile zerfaellt in
+  7 Rampen je Buchstabe (Highscore-Seite 120k statt 50k Zyklen).
+- **Umsortieren der Glyphen** (Eulerwege, Verlaengern) gemessen: keine Ersparnis.
+- Das Budget-Limit misst je Tag die Kosten (`vx_list_cycles` vor/nach) und laesst im naechsten Bild so viele Tags
+  weg wie noetig: Sterne, Truemmer, Paneele des Grabens, Lauftext (ferne Zeilen zuerst), Textzeilen (aeltere
+  zuerst), Highscore-Zeilen (untere zuerst), Logo. Nie: Schiffe, Tuerme, Graben, Laser, Schuesse, Fadenkreuz, Nase,
+  Anzeigen, Todessterne. Weggelassene Tags behalten ihre letzten Kosten (kein Schaukeln). Budget 27000 bei 50 Hz,
+  22500 bei 60 Hz (Rest fuer Recalibrate, Rahmen, Eingabe; noch nicht an der Konsole gemessen).
+- Ergebnis Profil BALANCED, gespieltes Skript ueber 9000 Bilder: 97 % der Bilder unter 30000 Zyklen (beide
+  Lagen); ARCADE: Attract bis 103k, Anleitung bis 127k Zyklen (8 bis 17 Bilder je Sekunde, starkes Flackern).
+
+### Attract gekuerzt (ATTRACT TEXT = SHORT)
+
+- Highscore-Seite (auch nach dem Spiel, Phase 0D/0E, erkannt an den HISCORE-Tags): nur "PRINCESS LEIA'S REBEL
+  FORCE" und die Tabelle; Meldungen 0..0x0D (Copyright, GAME OVER, Muenzen, Credits, PULL TRIGGER) und
+  Punkte/Welle weg. Titel und zehn Zeilen sind ~540 Striche: Plaetze 1-5 und 6-10 wechseln alle 3 s.
+- STAR-WARS-Bild: Punkte und Welle weg (alle Attract-Phasen). Sobald Lauftext steht: Logo blendet in 0,8 s aus,
+  Sterne weg.
+- Anleitung (FLIGHT INSTRUCTIONS): Titel und nur der neueste der fuenf Punkte (alle zusammen ~1550 Striche).
+
+### Steuerung
+
+Analoger Knueppel (`v_setAnalog(1)`, das SDK zieht die Ruhelage beim Einschalten ab). Dazu gelernt und
+gespeichert: weitester Ausschlag je Richtung (Start 3/4 des Weges), Ruhelage (im Attract nach 2 s Stillstand).
+Joch exakt durchgereicht (`sw_machine.yoke_exact`). Knoepfe 1-4 = linker Abzug, linker Daumen, rechter Daumen,
+rechter Abzug (alle feuern). Free Play immer (Option COIN VALUE = 0 jedes Bild erzwungen).
+
+### Menue
+
+Attract: Knopf 1 oeffnet (startet dort kein Spiel; 2-4 starten). Jederzeit: Knoepfe 3+4 eine halbe Sekunde.
+Seiten OPTIONS (Profil, PICTURE), GRAPHICS, CONTROLS, SCREEN (Kalibrierung mit Testbild), GAME (Optionen aus dem
+NOVRAM). Knopf 1 waehlen, Knopf 4 zurueck/speichern. Strahlkalibrierung der Konsole bleibt beim Kit (2+3 beim Start).
