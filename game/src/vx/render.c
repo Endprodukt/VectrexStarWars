@@ -200,7 +200,73 @@ static int s_bt_idx = -1;           /* Index des laufenden Tags in s_bt (bt_open
 static void sb_out(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b, int bt);
 static inline int16_t clamp16(int32_t v) { return (int16_t)(v > 32000 ? 32000 : (v < -32000 ? -32000 : v)); }
 
+/* ── Tiefe durch Helligkeit (Einstellung depth; Wunsch des Besitzers 2026-10-14) ───────
+ * Der Automat zeichnet fast alles in einer Helligkeit, auf der Roehre wirkt das flach. Wo der
+ * Renderer die Entfernung kennt oder ableiten kann, gibt es drei Stufen im Verhaeltnis 1,5
+ * (feiner sieht man auf der Roehre nicht, docs/STYLE.md):
+ *   - Objekte (Schiffe, Bunker, Tuerme, Todesstern im Anflug, Feuerbaelle, Truemmer, Paneele):
+ *     nach ihrer Ausdehnung auf dem Schirm im vorigen Bild (bt_ent.ext): nah ist gross;
+ *   - die langen Linien des Grabens: in drei Stuecken, zum Fluchtpunkt hin dunkler;
+ *   - Sterne: fest gedimmt, sie liegen hinter allem.
+ * Die Catwalks stuft das Spiel selbst nach Entfernung ab (WG_FCZ), das bleibt. */
+#define BT_SIZE 256             /* Hash ueber die Tags eines Bildes (gemessen: hoechstens rund 100 verschiedene) */
+typedef struct bt_ent {
+    uint16_t tag;
+    uint8_t  used, seen, drop;
+    uint8_t  ext;               /* Ausdehnung auf dem Schirm im vorigen Bild, Ablenkeinheiten / 64 (Tiefe) */
+    uint32_t cost;              /* zuletzt gemessene Kosten (Buszyklen) */
+    uint32_t now;               /* in diesem Bild bisher */
+    int16_t  bx0, by0, bx1, by1;    /* Umgrenzung in diesem Bild */
+} bt_ent;
+static bt_ent s_bt[BT_SIZE];
+static bt_ent *s_bt_cur;        /* der Tag, der gerade gezeichnet wird */
+static int s_depth;
+#define DEPTH_FAR  112          /* 1/256: die ferne Stufe, 1,5 unter der mittleren (168), die 1,5 unter 256 */
+#define DEPTH_MID  168
+#define DEPTH_STAR 160
+#define DEPTH_BIG  (4000 >> 6)  /* Ausdehnung ab 4000 Einheiten: nah */
+#define DEPTH_SMALL (1600 >> 6) /* unter 1600: fern */
+#define VANISH_Y   (-26 * 256)  /* der Fluchtpunkt des Grabens: die Bildmitte des Spiels, VGOFFY (-104 roh / 4) */
+
+static int depth_factor(void)
+{
+    switch (s_sec) {
+    case SW_TAG_STAR: return DEPTH_STAR;
+    case SW_TAG_OBJECT: case SW_TAG_SHOT: case SW_TAG_XPLD: case SW_TAG_PANEL:
+    case SW_TAG_DSTAR:
+        if (s_sec == SW_TAG_DSTAR && s_key != 3) return 256;    /* nur der Anflug, nicht Auswahl und Explosion */
+        if (!s_bt_cur || !s_bt_cur->ext) return 256;             /* zum ersten Mal zu sehen: hell */
+        if (s_bt_cur->ext >= DEPTH_BIG) return 256;
+        return s_bt_cur->ext >= DEPTH_SMALL ? DEPTH_MID : DEPTH_FAR;
+    default:
+        return 256;
+    }
+}
+
+static void stroke_raw(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b);
+
 static void stroke(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
+{
+    if (s_depth) {
+        if (s_sec == SW_TAG_TRENCH && s_key <= 8) {
+            /* das ferne Ende ist das naeher am Fluchtpunkt; drei Stuecke, das ferne dunkel */
+            const int64_t d0 = (int64_t)x0 * x0 + (int64_t)(y0 - VANISH_Y) * (y0 - VANISH_Y);
+            const int64_t d1 = (int64_t)x1 * x1 + (int64_t)(y1 - VANISH_Y) * (y1 - VANISH_Y);
+            int32_t nx = x0, ny = y0, fx = x1, fy = y1;
+            if (d0 < d1) { nx = x1; ny = y1; fx = x0; fy = y0; }
+            const int32_t ax = nx + (fx - nx) / 3, ay = ny + (fy - ny) / 3;
+            const int32_t bx = nx + (fx - nx) * 2 / 3, by = ny + (fy - ny) * 2 / 3;
+            stroke_raw(nx, ny, ax, ay, b);
+            stroke_raw(ax, ay, bx, by, b * DEPTH_MID >> 8);
+            stroke_raw(bx, by, fx, fy, b * DEPTH_FAR >> 8);
+            return;
+        }
+        b = b * depth_factor() >> 8;
+    }
+    stroke_raw(x0, y0, x1, y1, b);
+}
+
+static void stroke_raw(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
 {
     if (s_dim < 256) b = b * s_dim >> 8;
     if (b < BR_MIN) { vx_rstats.skipped++; return; }
@@ -212,6 +278,14 @@ static void stroke(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
     vx_map(x0, y0, s_hud, &a, &c);
     vx_map(x1, y1, s_hud, &d, &e);
     if (a == d && c == e) { d++; }           /* ein Punkt (Stern, Schuss): ein winziger Strich */
+    if (s_bt_cur) {                          /* die Ausdehnung des Tags, fuer die Tiefe im naechsten Bild */
+        bt_ent *t = s_bt_cur;
+        const int32_t lx = a < d ? a : d, hx = a < d ? d : a, ly = c < e ? c : e, hy = c < e ? e : c;
+        if (lx < t->bx0) t->bx0 = clamp16(lx);
+        if (hx > t->bx1) t->bx1 = clamp16(hx);
+        if (ly < t->by0) t->by0 = clamp16(ly);
+        if (hy > t->by1) t->by1 = clamp16(hy);
+    }
     /* ein Kraftfeld des Grabens: seine Striche haengen aneinander (7 Kanten, 8 Ecken), die
      * Ecken werden fuer den Umriss gesammelt (sb_flush) */
     int wg = 0;
@@ -498,15 +572,6 @@ static void xp_plan(const sw_machine *m, unsigned pc, unsigned tag)
  * Reicht das nicht, wird das Bild eben langsamer: das ist dann so am Automaten auch. */
 #define BUDGET_50 27000u        /* Buszyklen; 30000 je 50-Hz-Bild, Rest fuer Recalibrate, Rahmen, Eingabe */
 #define BUDGET_60 22500u
-#define BT_SIZE 512             /* Hash ueber die Tags eines Bildes (gemessen: unter 200 verschiedene) */
-typedef struct bt_ent {
-    uint16_t tag;
-    uint8_t  used, seen, drop;
-    uint32_t cost;              /* zuletzt gemessene Kosten (Buszyklen) */
-    uint32_t now;               /* in diesem Bild bisher */
-} bt_ent;
-static bt_ent s_bt[BT_SIZE];
-static bt_ent *s_bt_cur;        /* der Tag, der gerade gezeichnet wird */
 static uint32_t s_bt_mark;      /* vx_list_cycles() bei seinem Beginn */
 uint32_t vx_budget_dropped;     /* Tags, die im letzten Bild wegfielen (Messung, Menue) */
 
@@ -515,7 +580,11 @@ static bt_ent *bt_find(unsigned tag)
     unsigned h = (tag * 2654435761u) >> 23 & (BT_SIZE - 1);
     for (unsigned i = 0; i < BT_SIZE; i++) {
         bt_ent *e = &s_bt[(h + i) & (BT_SIZE - 1)];
-        if (!e->used) { e->used = 1; e->tag = (uint16_t)tag; e->cost = 0; e->now = 0; e->drop = 0; e->seen = 0; return e; }
+        if (!e->used) {
+            e->used = 1; e->tag = (uint16_t)tag; e->cost = 0; e->now = 0; e->drop = 0; e->seen = 0; e->ext = 0;
+            e->bx0 = e->by0 = 32767; e->bx1 = e->by1 = -32768;
+            return e;
+        }
         if (e->tag == tag) return e;
     }
     return 0;
@@ -692,8 +761,11 @@ static void sb_flush(void)
         s_nxt[2 * z + 1] = s_head[c]; s_head[c] = (int16_t)(2 * z + 1);
         s_used[z] = 0;
     }
+    /* 5. Ausgabe, gierig. (Helligkeit fuer Helligkeit ausgeben, damit das Z seltener wechselt,
+     *    wurde gemessen und verworfen: die Spruenge zwischen den Gruppen kosten mehr als die
+     *    Wechsel, Graben 23,4k -> 24,6k.) */
     int32_t px = 0, py = 0;
-    for (int n = 0; n < nz; n++) {
+    for (;;) {
         int best = -1, rev = 0;
         int64_t bd = -1;
         const int pcx = sb_cell(px), pcy = sb_cell(py);
@@ -714,7 +786,6 @@ static void sb_flush(void)
                 }
             }
             if (best >= 0 && ring > 0) break;           /* der Ring nach dem ersten Treffer ist durchsucht */
-            if (best >= 0 && ring == 0) continue;        /* noch den Nachbarring */
         }
         if (best < 0) break;
         s_used[best] = 1;
@@ -763,6 +834,14 @@ static void bt_finish(void)
         if (!e->drop) e->cost = e->now;
         e->now = 0;
         e->seen = 0;
+        /* die Ausdehnung dieses Bildes fuer die Tiefe im naechsten */
+        if (e->bx1 >= e->bx0) {
+            int32_t w = e->bx1 - e->bx0, h = e->by1 - e->by0;
+            if (h > w) w = h;
+            w >>= 6;
+            e->ext = (uint8_t)(w > 255 ? 255 : w);
+        }
+        e->bx0 = e->by0 = 32767; e->bx1 = e->by1 = -32768;
     }
     /* Ein Hash mit offener Adressierung vertraegt kein Loeschen mitten in einer Kette:
      * neu einsortieren, was bleibt. */
@@ -772,7 +851,7 @@ static void bt_finish(void)
     memset(s_bt, 0, sizeof s_bt);
     for (unsigned i = 0; i < n; i++) {
         bt_ent *e = bt_find(keep[i].tag);
-        if (e) { e->cost = keep[i].cost; e->drop = keep[i].drop; }
+        if (e) { e->cost = keep[i].cost; e->drop = keep[i].drop; e->ext = keep[i].ext; }
     }
 }
 
@@ -963,6 +1042,7 @@ void vx_render_frame(const sw_machine *m)
     s_trench_simple = vx_set.trench == VX_TRENCH_SIMPLE;
     s_xp_step = 1;
     s_occl = vx_set.occl;
+    s_depth = vx_set.depth;
     s_sb_n = 0;
     s_wg_n = 0;
     s_wg_open = -1;
@@ -1061,6 +1141,8 @@ void vx_render_frame(const sw_machine *m)
         s.y = ny;
     }
 done:
+    s_sec = SW_TAG_NONE;
+    s_bt_cur = 0;
     if (s_short && phase_banner()) crawl_draw(m);
     sb_flush();
     bt_finish();

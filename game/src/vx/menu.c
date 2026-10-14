@@ -35,7 +35,7 @@ enum {
     /* MAIN */
     L_PROFILE, L_ORIENT, L_GO_GRAPHICS, L_GO_CONTROLS, L_GO_SCREEN, L_GO_GAME, L_EXIT,
     /* GRAPHICS */
-    L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_TRENCH, L_OCCL, L_BUDGET, L_BRIGHT, L_HZ, L_PACE,
+    L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_TRENCH, L_OCCL, L_DEPTH, L_BUDGET, L_BRIGHT, L_HZ, L_PACE,
     /* CONTROLS */
     L_INVERT, L_SENS, L_RECAL,
     /* SCREEN */
@@ -49,7 +49,7 @@ typedef struct page { const char *title; uint8_t lines[13]; } page;
 
 static const page PAGES[P_N] = {
     { "OPTIONS",  { L_PROFILE, L_ORIENT, L_GO_GRAPHICS, L_GO_CONTROLS, L_GO_SCREEN, L_GO_GAME, L_EXIT } },
-    { "GRAPHICS", { L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_TRENCH, L_OCCL, L_BUDGET, L_BRIGHT, L_HZ, L_PACE, L_BACK } },
+    { "GRAPHICS", { L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_TRENCH, L_OCCL, L_DEPTH, L_BUDGET, L_BRIGHT, L_HZ, L_PACE, L_BACK } },
     { "CONTROLS", { L_INVERT, L_SENS, L_RECAL, L_BACK } },
     { "SCREEN",   { L_ORIENT, L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_WIN_X, L_HUD_SX, L_HUD_SY, L_HUD_X, L_HUD_Y, L_SCREEN_RESET, L_BACK } },
     { "GAME",     { L_SOUND, L_VOLUME, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_BONUS, L_OPT_MUSIC, L_BACK } },
@@ -130,6 +130,7 @@ static void change(sw_machine *m, int line, int d)
     case L_ATTRACT: if (d) { vx_set.attract = step(vx_set.attract, d, 0, VX_ATTRACT_N - 1, 1); custom(); } break;
     case L_TRENCH:  if (d) { vx_set.trench = step(vx_set.trench, d, 0, VX_TRENCH_N - 1, 1); custom(); } break;
     case L_OCCL:    if (d) { vx_set.occl = !vx_set.occl; custom(); } break;
+    case L_DEPTH:   if (d) { vx_set.depth = !vx_set.depth; custom(); } break;
     case L_BUDGET:  if (d) { vx_set.budget = !vx_set.budget; custom(); } break;
     case L_BRIGHT:  vx_set.bright = step(vx_set.bright, d * 4, 40, 127, 0); break;
     case L_HZ:      if (d) vx_set.hz = vx_set.hz == 50 ? 60 : 50; break;
@@ -197,6 +198,7 @@ static const char *label_of(const sw_machine *m, int line, char *val)
     case L_ATTRACT:     strcpy(val, ATTRACT_NAME[vx_set.attract]); return "ATTRACT TEXT";
     case L_TRENCH:      strcpy(val, TRENCH_NAME[vx_set.trench]); return "TRENCH DETAIL";
     case L_OCCL:        strcpy(val, OFFON[vx_set.occl != 0]); return "SOLID BARRIERS";
+    case L_DEPTH:       strcpy(val, OFFON[vx_set.depth != 0]); return "DEPTH SHADING";
     case L_BUDGET:      strcpy(val, OFFON[vx_set.budget != 0]); return "BUDGET LIMIT";
     case L_BRIGHT:      return "BRIGHTNESS";
     case L_HZ:          strcpy(val, vx_set.hz == 60 ? "60" : "50"); return "REFRESH";

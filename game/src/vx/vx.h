@@ -56,6 +56,7 @@ typedef struct vx_settings {
     int32_t attract;        /* VX_ATTRACT_*: lange Textseiten im Attract gekuerzt */
     int32_t trench;         /* VX_TRENCH_*: Innenleben ferner Wandpaneele und Geschuetze weg */
     int32_t occl;           /* 1: die Kraftfelder im Graben verdecken, was hinter ihnen liegt (render.c) */
+    int32_t depth;          /* 1: Tiefe durch Helligkeitsstufen (Objekte nach Groesse, Grabenlinien, Sterne) */
     int32_t budget;         /* 1: Bild ueber dem 50-Hz-Budget wird nach Rang gekuerzt (render.c) */
     int32_t bright;         /* Helligkeit 40..127 (Strich normaler Intensitaet des Automaten) */
     int32_t hz;             /* 50 oder 60 */
