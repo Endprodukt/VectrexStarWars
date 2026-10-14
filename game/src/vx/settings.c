@@ -24,15 +24,15 @@ void vx_settings_apply_profile(vx_settings *s, int profile)
     switch (profile) {
     case VX_PROF_ARCADE:        /* alles wie am Automaten: flackert, wo das Bild voll ist */
         s->stars = VX_STARS_ALL; s->plane = VX_PLANE_ALL; s->shield = VX_SHIELD_GAUGE;
-        s->attract = VX_ATTRACT_FULL; s->budget = 0;
+        s->attract = VX_ATTRACT_FULL; s->budget = 0; s->trench = VX_TRENCH_FULL; s->occl = 0;
         break;
     case VX_PROF_BALANCED:      /* der Standard: was kaum fehlt, faellt weg */
         s->stars = VX_STARS_HALF; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_NUMBER;
-        s->attract = VX_ATTRACT_SHORT; s->budget = 1;
+        s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1;
         break;
     case VX_PROF_SMOOTH:        /* so ruhig wie moeglich */
         s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_NUMBER;
-        s->attract = VX_ATTRACT_SHORT; s->budget = 1;
+        s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1;
         break;
     default:
         return;
@@ -82,6 +82,8 @@ static int fields(vx_settings *s, field *f)
     F("plane", plane, 0, VX_PLANE_N - 1);
     F("shield", shield, 0, VX_SHIELD_N - 1);
     F("attract", attract, 0, VX_ATTRACT_N - 1);
+    F("trench", trench, 0, VX_TRENCH_N - 1);
+    F("occl", occl, 0, 1);
     F("budget", budget, 0, 1);
     F("bright", bright, 20, 127);
     F("hz", hz, 50, 60);

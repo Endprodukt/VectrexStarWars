@@ -80,9 +80,9 @@ UVM2_CFLAGS += -DUVM2_ROMZIP_MAX=256u -DVPY_SB_MAX=64
 
 # Die Kommandoliste: 2 Puffer je Kapazitaet * 3 Byte. Gemessen (make cost, Profil ARCADE): bis 20931 Befehle im Bild
 # (Anleitungsseite ungekuerzt, rund 1650 Striche); im Spiel hoechstens rund 14500, BALANCED unter 10000. Seit dem Ton
-# (2026-10-14) 16384 statt 20480, sonst passt das Image nicht. Mehr als passt, laesst der Renderer weg (src/vx/render.c, vx_rstats.list_full),
+# (2026-10-14) 16384 statt 20480, sonst passt das Image nicht; seit dem Strichpuffer (24 KB, render.c sb_flush) 12288. Mehr als passt, laesst der Renderer weg (src/vx/render.c, vx_rstats.list_full),
 # statt dass das SDK mitten im Strich abschneidet (uvm2_stats.dropped muss 0 bleiben).
-UVM2_CMD_CAPACITY = 16384
+UVM2_CMD_CAPACITY = 12288
 UVM2_PIO_STREAM ?= 1
 UVM2_HZ ?= 50
 

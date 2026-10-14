@@ -35,7 +35,7 @@ enum {
     /* MAIN */
     L_PROFILE, L_ORIENT, L_GO_GRAPHICS, L_GO_CONTROLS, L_GO_SCREEN, L_GO_GAME, L_EXIT,
     /* GRAPHICS */
-    L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_BUDGET, L_BRIGHT, L_HZ, L_PACE,
+    L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_TRENCH, L_OCCL, L_BUDGET, L_BRIGHT, L_HZ, L_PACE,
     /* CONTROLS */
     L_INVERT, L_SENS, L_RECAL,
     /* SCREEN */
@@ -49,7 +49,7 @@ typedef struct page { const char *title; uint8_t lines[13]; } page;
 
 static const page PAGES[P_N] = {
     { "OPTIONS",  { L_PROFILE, L_ORIENT, L_GO_GRAPHICS, L_GO_CONTROLS, L_GO_SCREEN, L_GO_GAME, L_EXIT } },
-    { "GRAPHICS", { L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_BUDGET, L_BRIGHT, L_HZ, L_PACE, L_BACK } },
+    { "GRAPHICS", { L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_TRENCH, L_OCCL, L_BUDGET, L_BRIGHT, L_HZ, L_PACE, L_BACK } },
     { "CONTROLS", { L_INVERT, L_SENS, L_RECAL, L_BACK } },
     { "SCREEN",   { L_ORIENT, L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_WIN_X, L_HUD_SX, L_HUD_SY, L_HUD_X, L_HUD_Y, L_SCREEN_RESET, L_BACK } },
     { "GAME",     { L_SOUND, L_VOLUME, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_BONUS, L_OPT_MUSIC, L_BACK } },
@@ -60,6 +60,7 @@ static const char *const STARS_NAME[VX_STARS_N] = { "ALL", "HALF", "QUARTER", "O
 static const char *const PLANE_NAME[VX_PLANE_N] = { "ON", "GUNS ONLY", "NOSE ONLY", "OFF" };
 static const char *const SHIELD_NAME[VX_SHIELD_N] = { "GAUGE", "NUMBER" };
 static const char *const ATTRACT_NAME[VX_ATTRACT_N] = { "FULL", "SHORT" };
+static const char *const TRENCH_NAME[VX_TRENCH_N] = { "FULL", "SIMPLE" };
 static const char *const PACE_NAME[3] = { "LIKE 6809", "ARCADE", "20 FPS" };
 static const char *const OFFON[2] = { "OFF", "ON" };
 static const char *const ORIENT_NAME[VX_ORIENT_N] = { "VERTICAL", "HORIZONTAL" };
@@ -127,6 +128,8 @@ static void change(sw_machine *m, int line, int d)
     case L_PLANE:   if (d) { vx_set.plane = step(vx_set.plane, d, 0, VX_PLANE_N - 1, 1); custom(); } break;
     case L_SHIELD:  if (d) { vx_set.shield = step(vx_set.shield, d, 0, VX_SHIELD_N - 1, 1); custom(); } break;
     case L_ATTRACT: if (d) { vx_set.attract = step(vx_set.attract, d, 0, VX_ATTRACT_N - 1, 1); custom(); } break;
+    case L_TRENCH:  if (d) { vx_set.trench = step(vx_set.trench, d, 0, VX_TRENCH_N - 1, 1); custom(); } break;
+    case L_OCCL:    if (d) { vx_set.occl = !vx_set.occl; custom(); } break;
     case L_BUDGET:  if (d) { vx_set.budget = !vx_set.budget; custom(); } break;
     case L_BRIGHT:  vx_set.bright = step(vx_set.bright, d * 4, 40, 127, 0); break;
     case L_HZ:      if (d) vx_set.hz = vx_set.hz == 50 ? 60 : 50; break;
@@ -192,6 +195,8 @@ static const char *label_of(const sw_machine *m, int line, char *val)
     case L_PLANE:       strcpy(val, PLANE_NAME[vx_set.plane]); return "NOSE AND GUNS";
     case L_SHIELD:      strcpy(val, SHIELD_NAME[vx_set.shield]); return "SHIELD";
     case L_ATTRACT:     strcpy(val, ATTRACT_NAME[vx_set.attract]); return "ATTRACT TEXT";
+    case L_TRENCH:      strcpy(val, TRENCH_NAME[vx_set.trench]); return "TRENCH DETAIL";
+    case L_OCCL:        strcpy(val, OFFON[vx_set.occl != 0]); return "SOLID BARRIERS";
     case L_BUDGET:      strcpy(val, OFFON[vx_set.budget != 0]); return "BUDGET LIMIT";
     case L_BRIGHT:      return "BRIGHTNESS";
     case L_HZ:          strcpy(val, vx_set.hz == 60 ? "60" : "50"); return "REFRESH";

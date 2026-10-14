@@ -121,6 +121,40 @@ void vx_host_frame(const sw_machine *m, int menu)
         vx_tag_dump();
     }
     if (!rc_done && getenv("SW_RCDUMP") && m->frames > (uint32_t)atoi(getenv("SW_RCDUMP"))) { rc_done = 1; vx_rc_dump(); }
+    /* SW_FORCEPHASE=bild,phase: in diesem Bild die Phase des Spiels setzen (Test der Explosion
+     * des Todessterns: 0x11 im Flug, phidx1 richtet sie ein) */
+    if (getenv("SW_FORCEPHASE")) {
+        const char *s = getenv("SW_FORCEPHASE");
+        uint32_t fr = (uint32_t)strtoul(s, (char **)&s, 0);
+        if (*s == ',' && fr == frame) ((sw_machine *)m)->ram[SW_PHASE - 0x4800] = (uint8_t)strtoul(s + 1, NULL, 0);
+    }
+    /* SW_FORCERAM=bild,adresse,wert: ein Byte im RAM des Spiels setzen (Test: GM_WAV 4B15 = 4
+     * vor dem Graben, dann kommen Kraftfelder) */
+    if (getenv("SW_FORCERAM")) {
+        const char *s = getenv("SW_FORCERAM");
+        uint32_t fr = (uint32_t)strtoul(s, (char **)&s, 0);
+        if (*s == ',' && fr == frame) {
+            uint32_t addr = (uint32_t)strtoul(s + 1, (char **)&s, 0);
+            if (*s == ',') ((sw_machine *)m)->ram[(addr - 0x4800) & 0x7ff] = (uint8_t)strtoul(s + 1, NULL, 0);
+        }
+    }
+    /* SW_MODELDUMP=id,id,...: Punkte und Kanten der Objektmodelle des Spiels (einmal) */
+    static int models_done;
+    if (!models_done && getenv("SW_MODELDUMP") && m->rom) {
+        models_done = 1;
+        extern int sw_obj_model(const sw_machine *m, unsigned id, int16_t (*pts)[3], int max_pts, uint8_t (*edges)[2], int max_edges, int *n_edges);
+        const char *s = getenv("SW_MODELDUMP");
+        while (*s) {
+            unsigned id = (unsigned)strtoul(s, (char **)&s, 0);
+            static int16_t pts[64][3];
+            static uint8_t edges[128][2];
+            int ne = 0, np = sw_obj_model(m, id, pts, 64, edges, 128, &ne);
+            printf("model %u: %d points, %d edges\n", id, np, ne);
+            for (int i = 0; i < np; i++) printf("  p%d %d %d %d\n", i, pts[i][0], pts[i][1], pts[i][2]);
+            for (int i = 0; i < ne; i++) printf("  e %d-%d\n", edges[i][0], edges[i][1]);
+            while (*s == ',') s++;
+        }
+    }
     frame++;
 }
 

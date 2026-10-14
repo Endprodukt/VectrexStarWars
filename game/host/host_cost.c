@@ -88,9 +88,8 @@ void v_setColour(uint32_t rgb) { (void)rgb; }
 void v_setAnalog(int on) { (void)on; }
 void v_beamNewStroke(void) {}
 
-void v_directDraw32(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t b)
+static void emit_stroke(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t b)
 {
-    if (b == 0) return;
     if (!s_in_frame) { uvm2_frame_begin(); s_in_frame = 1; }
     s_strokes++;
     if (x0 == s_px && y0 == s_py) s_chained++;
@@ -99,6 +98,189 @@ void v_directDraw32(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t b)
     uvm2_draw_intensity((int)b);
     uvm2_draw_move_abs_q4(VS_Q4(x0), VS_Q4(y0));
     uvm2_draw_delta_q4(VS_Q4(x1) - VS_Q4(x0), VS_Q4(y1) - VS_Q4(y0));
+}
+
+/* VERSUCH (SW_SORT=1): die Striche eines Bildes sammeln, zu Zuegen (Strich beginnt am Ende des
+ * vorigen) zusammenfassen und die Zuege gierig nach dem naechsten Anfang oder Ende ordnen (ein Zug
+ * darf rueckwaerts gezeichnet werden). Misst, was eine Sortierung im Renderer braechte: das SDK
+ * zentriert den Strahl nach jedem Sprung ueber 24 Einheiten neu (~211 Zyklen, docs/08 des Kits),
+ * kurze Spruenge sparen das. Vorbild Vectorblade: Zeichnen in Nachbarschaften statt quer. */
+#define SB_MAX 2048
+static struct { int32_t x0, y0, x1, y1; uint8_t b; } s_buf[SB_MAX];
+static int s_nbuf, s_sort = -1;
+
+void v_directDraw32(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t b)
+{
+    if (b == 0) return;
+    if (s_sort < 0) s_sort = getenv("SW_SORT") ? atoi(getenv("SW_SORT")) : 0;
+    if (!s_sort || s_nbuf >= SB_MAX) { emit_stroke(x0, y0, x1, y1, b); return; }
+    s_buf[s_nbuf].x0 = x0; s_buf[s_nbuf].y0 = y0; s_buf[s_nbuf].x1 = x1; s_buf[s_nbuf].y1 = y1; s_buf[s_nbuf].b = b; s_nbuf++;
+}
+
+static void flush_sorted(void)
+{
+    static int start[SB_MAX], len[SB_MAX];
+    static unsigned char used[SB_MAX];
+    int nz = 0;
+    for (int i = 0; i < s_nbuf; ) {             /* Zuege */
+        int j = i + 1;
+        while (j < s_nbuf && s_buf[j].x0 == s_buf[j - 1].x1 && s_buf[j].y0 == s_buf[j - 1].y1 && s_buf[j].b == s_buf[j - 1].b) j++;
+        start[nz] = i; len[nz] = j - i; nz++;
+        i = j;
+    }
+    if (s_sort == 5) {
+        /* SW_SORT=5: gierig wie 1, aber billig: die Enden der Zuege liegen in Zellen (SW_CELL
+         * Einheiten), gesucht wird erst in der Zelle des Stifts und ihren Nachbarn, dann in
+         * weiteren Ringen; der naechste Zug ist fast immer nebenan. Was die Cartridge rechnen
+         * kann (render.c). */
+        static int head[64 * 64], nxt[SB_MAX * 2];        /* je Zelle eine Liste von Enden: Index 2z (Anfang) oder 2z+1 (Ende) */
+        static unsigned char used[SB_MAX];
+        const int32_t cs = getenv("SW_CELL") ? atoi(getenv("SW_CELL")) : 2048;
+        const int nc = (int)(32768 / cs) + 1;
+        for (int c = 0; c < nc * nc; c++) head[c] = -1;
+        memset(used, 0, (size_t)nz);
+#define CELLX(x) ({ int cx_ = (int)(((x) + 16384) / cs); cx_ < 0 ? 0 : (cx_ >= nc ? nc - 1 : cx_); })
+        for (int z = nz - 1; z >= 0; z--) {
+            const int a = start[z], e = start[z] + len[z] - 1;
+            int c = CELLX(s_buf[a].y0) * nc + CELLX(s_buf[a].x0);
+            nxt[2 * z] = head[c]; head[c] = 2 * z;
+            c = CELLX(s_buf[e].y1) * nc + CELLX(s_buf[e].x1);
+            nxt[2 * z + 1] = head[c]; head[c] = 2 * z + 1;
+        }
+        int32_t px = 0, py = 0;
+        for (int n = 0; n < nz; n++) {
+            int best = -1, rev = 0;
+            int64_t bd = -1;
+            const int pcx = CELLX(px), pcy = CELLX(py);
+            for (int ring = 0; ring < nc && best < 0; ring++) {
+                for (int cy = pcy - ring; cy <= pcy + ring; cy++) {
+                    if (cy < 0 || cy >= nc) continue;
+                    for (int cx = pcx - ring; cx <= pcx + ring; cx++) {
+                        if (cx < 0 || cx >= nc) continue;
+                        if (cy != pcy - ring && cy != pcy + ring && cx != pcx - ring && cx != pcx + ring) continue;
+                        for (int h = head[cy * nc + cx]; h >= 0; h = nxt[h]) {
+                            const int z = h >> 1;
+                            if (used[z]) continue;
+                            const int a = start[z], e = start[z] + len[z] - 1;
+                            const int32_t x = (h & 1) ? s_buf[e].x1 : s_buf[a].x0, y = (h & 1) ? s_buf[e].y1 : s_buf[a].y0;
+                            const int64_t d = (int64_t)(x - px) * (x - px) + (int64_t)(y - py) * (y - py);
+                            if (bd < 0 || d < bd) { bd = d; best = z; rev = h & 1; }
+                        }
+                    }
+                }
+                /* ein Treffer im Ring r kann weiter weg sein als einer im Ring r+1: einen Ring nachsehen */
+                if (best >= 0 && ring + 1 < nc) {
+                    const int r2 = ring + 1;
+                    for (int cy = pcy - r2; cy <= pcy + r2; cy++) {
+                        if (cy < 0 || cy >= nc) continue;
+                        for (int cx = pcx - r2; cx <= pcx + r2; cx++) {
+                            if (cx < 0 || cx >= nc) continue;
+                            if (cy != pcy - r2 && cy != pcy + r2 && cx != pcx - r2 && cx != pcx + r2) continue;
+                            for (int h = head[cy * nc + cx]; h >= 0; h = nxt[h]) {
+                                const int z = h >> 1;
+                                if (used[z]) continue;
+                                const int a = start[z], e = start[z] + len[z] - 1;
+                                const int32_t x = (h & 1) ? s_buf[e].x1 : s_buf[a].x0, y = (h & 1) ? s_buf[e].y1 : s_buf[a].y0;
+                                const int64_t d = (int64_t)(x - px) * (x - px) + (int64_t)(y - py) * (y - py);
+                                if (d < bd) { bd = d; best = z; rev = h & 1; }
+                            }
+                        }
+                    }
+                }
+            }
+            used[best] = 1;
+            const int a = start[best], e = start[best] + len[best] - 1;
+            if (!rev) { for (int k = a; k <= e; k++) emit_stroke(s_buf[k].x0, s_buf[k].y0, s_buf[k].x1, s_buf[k].y1, s_buf[k].b); px = s_buf[e].x1; py = s_buf[e].y1; }
+            else      { for (int k = e; k >= a; k--) emit_stroke(s_buf[k].x1, s_buf[k].y1, s_buf[k].x0, s_buf[k].y0, s_buf[k].b); px = s_buf[a].x0; py = s_buf[a].y0; }
+        }
+#undef CELLX
+        s_nbuf = 0;
+        return;
+    }
+    if (s_sort == 4) {
+        /* SW_SORT=4: Zickzack in Baendern: die Zuege nach dem Band ihres Anfangs (SW_CELL
+         * Einheiten hoch) und darin nach x, in jedem zweiten Band rueckwaerts; wie eine
+         * Textseite gelesen wird, Zeile hin, Zeile zurueck. Sortierung O(n log n). */
+        static int order[SB_MAX];
+        static int64_t key[SB_MAX];
+        const int32_t band = getenv("SW_CELL") ? atoi(getenv("SW_CELL")) : 1500;
+        for (int z = 0; z < nz; z++) {
+            const int a = start[z];
+            const int32_t by = (s_buf[a].y0 + 16384) / band;
+            const int32_t x = (by & 1) ? -s_buf[a].x0 : s_buf[a].x0;
+            key[z] = ((int64_t)(-by) << 20) + (x + 32768);     /* von oben nach unten */
+            order[z] = z;
+        }
+        for (int gap = nz / 2; gap > 0; gap /= 2)
+            for (int i = gap; i < nz; i++) {
+                const int t = order[i];
+                int j = i;
+                while (j >= gap && key[order[j - gap]] > key[t]) { order[j] = order[j - gap]; j -= gap; }
+                order[j] = t;
+            }
+        int32_t px = 0, py = 0;
+        for (int n = 0; n < nz; n++) {
+            const int z = order[n], a = start[z], e = start[z] + len[z] - 1;
+            const int64_t d0 = (int64_t)(s_buf[a].x0 - px) * (s_buf[a].x0 - px) + (int64_t)(s_buf[a].y0 - py) * (s_buf[a].y0 - py);
+            const int64_t d1 = (int64_t)(s_buf[e].x1 - px) * (s_buf[e].x1 - px) + (int64_t)(s_buf[e].y1 - py) * (s_buf[e].y1 - py);
+            if (d0 <= d1) { for (int k = a; k <= e; k++) emit_stroke(s_buf[k].x0, s_buf[k].y0, s_buf[k].x1, s_buf[k].y1, s_buf[k].b); px = s_buf[e].x1; py = s_buf[e].y1; }
+            else          { for (int k = e; k >= a; k--) emit_stroke(s_buf[k].x1, s_buf[k].y1, s_buf[k].x0, s_buf[k].y0, s_buf[k].b); px = s_buf[a].x0; py = s_buf[a].y0; }
+        }
+        s_nbuf = 0;
+        return;
+    }
+    if (s_sort == 2) {
+        /* SW_SORT=2: billig statt gierig (fuer die Cartridge): die Zuege nach dem Feld ihres
+         * Anfangs geordnet (Zellen von SW_CELL Einheiten, zeilenweise im Zickzack), in der Zelle
+         * die Reihenfolge des Spiels; ein Zug wird umgedreht, wenn sein Ende naeher am Stift
+         * liegt. Zaehlsortierung, O(n). */
+        static int cell_of[SB_MAX], order[SB_MAX], count[1024];
+        const int32_t cs = getenv("SW_CELL") ? atoi(getenv("SW_CELL")) : 3000;
+        const int nc = (int)(32768 / cs) + 1;
+        memset(count, 0, sizeof count);
+        for (int z = 0; z < nz; z++) {
+            const int a = start[z];
+            int cx = (int)((s_buf[a].x0 + 16384) / cs), cy = (int)((s_buf[a].y0 + 16384) / cs);
+            if (cx < 0) cx = 0; if (cx >= nc) cx = nc - 1;
+            if (cy < 0) cy = 0; if (cy >= nc) cy = nc - 1;
+            if (cy & 1) cx = nc - 1 - cx;
+            cell_of[z] = cy * nc + cx;
+            count[cell_of[z]]++;
+        }
+        int sum = 0;
+        for (int c = 0; c < nc * nc; c++) { const int k = count[c]; count[c] = sum; sum += k; }
+        for (int z = 0; z < nz; z++) order[count[cell_of[z]]++] = z;
+        int32_t px = 0, py = 0;
+        for (int n = 0; n < nz; n++) {
+            const int z = order[n], a = start[z], e = start[z] + len[z] - 1;
+            const int64_t d0 = (int64_t)(s_buf[a].x0 - px) * (s_buf[a].x0 - px) + (int64_t)(s_buf[a].y0 - py) * (s_buf[a].y0 - py);
+            const int64_t d1 = (int64_t)(s_buf[e].x1 - px) * (s_buf[e].x1 - px) + (int64_t)(s_buf[e].y1 - py) * (s_buf[e].y1 - py);
+            if (d0 <= d1) { for (int k = a; k <= e; k++) emit_stroke(s_buf[k].x0, s_buf[k].y0, s_buf[k].x1, s_buf[k].y1, s_buf[k].b); px = s_buf[e].x1; py = s_buf[e].y1; }
+            else          { for (int k = e; k >= a; k--) emit_stroke(s_buf[k].x1, s_buf[k].y1, s_buf[k].x0, s_buf[k].y0, s_buf[k].b); px = s_buf[a].x0; py = s_buf[a].y0; }
+        }
+        s_nbuf = 0;
+        return;
+    }
+    memset(used, 0, (size_t)nz);
+    int32_t px = 0, py = 0;
+    for (int n = 0; n < nz; n++) {
+        int best = -1, rev = 0;
+        int64_t bd = -1;
+        for (int z = 0; z < nz; z++) {
+            if (used[z]) continue;
+            const int a = start[z], e = start[z] + len[z] - 1;
+            const int64_t d0 = (int64_t)(s_buf[a].x0 - px) * (s_buf[a].x0 - px) + (int64_t)(s_buf[a].y0 - py) * (s_buf[a].y0 - py);
+            const int64_t d1 = (int64_t)(s_buf[e].x1 - px) * (s_buf[e].x1 - px) + (int64_t)(s_buf[e].y1 - py) * (s_buf[e].y1 - py);
+            if (bd < 0 || d0 < bd) { bd = d0; best = z; rev = 0; }
+            if (d1 < bd) { bd = d1; best = z; rev = 1; }
+            if (bd == 0) break;
+        }
+        used[best] = 1;
+        const int a = start[best], e = start[best] + len[best] - 1;
+        if (!rev) { for (int k = a; k <= e; k++) emit_stroke(s_buf[k].x0, s_buf[k].y0, s_buf[k].x1, s_buf[k].y1, s_buf[k].b); px = s_buf[e].x1; py = s_buf[e].y1; }
+        else      { for (int k = e; k >= a; k--) emit_stroke(s_buf[k].x1, s_buf[k].y1, s_buf[k].x0, s_buf[k].y0, s_buf[k].b); px = s_buf[a].x0; py = s_buf[a].y0; }
+    }
+    s_nbuf = 0;
 }
 
 uint32_t vx_list_cycles(void) { return s_in_frame ? uvm2_list_cycles() : 0; }
@@ -145,6 +327,7 @@ static void report(void)
 
 void v_WaitRecal(void)
 {
+    if (s_nbuf) flush_sorted();
     if (!s_in_frame) { uvm2_frame_begin(); s_in_frame = 1; }
     if (getenv("SW_REGDUMP") && atoi(getenv("SW_REGDUMP")) == s_frame) { s_regdump = 1; printf("frame %d by VIA register:\n", s_frame); }
     uvm2_frame_end();

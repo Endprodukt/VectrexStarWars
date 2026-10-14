@@ -127,6 +127,9 @@ static int bright_of(unsigned zz, unsigned lum)
 
 /* ── ein Strich ──────────────────────────────────────────────────────────── */
 static int s_hud;                   /* der laufende Strich gehoert zu einer Anzeige */
+static unsigned s_sec, s_key;       /* Abschnitt und Schluessel des laufenden Tags */
+static int s_trench_simple;         /* Einstellung trench: Innenleben ferner Paneele weg */
+#define TRENCH_MIN (2 * 256)        /* kuerzer als 2 AVG-Einheiten (x256) */
 static int s_dim = 256;             /* Helligkeit des laufenden Stuecks in 1/256 (Ausblenden) */
 /* Das Logo zeichnet seine Vorderseite hell und die Tiefenkanten dunkler (ZZ je Vektor): 243
  * Wechsel der Helligkeit in einem Bild, und jeder Wechsel trennt die Kette (gemessen
@@ -165,6 +168,38 @@ static unsigned s_cur_tag;
 uint16_t vx_tag_strokes[0x10000 >> 6 << 6];   /* Messhilfe: Striche je Tag in diesem Bild */
 #endif
 
+/* ── Strichpuffer: Verdeckung und Reihenfolge ─────────────────────────────────
+ *
+ * Alle Striche eines Bildes werden gesammelt und am Ende (sb_flush) ausgegeben:
+ *  1. Verdeckung (Einstellung occl): die Kraftfelder im Graben (PANEL-Tags 2 und 3, Modell
+ *     TDSWFF: ein dreiseitiges Prisma, das von der Wand bis zur Mitte ragt) sind massiv.
+ *     Was dahinter liegt (Grabenlinien, Paneele, Geschuetze, fernere Felder), wird an
+ *     ihrem Umriss (konvexe Huelle der projizierten Ecken) abgeschnitten. Das Spiel
+ *     zeichnet die Felder einer Wand von nah nach fern (pnvw), also verdeckt ein Feld nur
+ *     spaeter gezeichnete; die flachen Paneele derselben Wand ueberlappen ein Feld auf dem
+ *     Schirm nur, wenn sie dahinter sind (Vorgabe 2026-10-14: "Blockaden mit Occlusion").
+ *  2. Reihenfolge: Zuege (Strich an Strich) werden gierig nach dem naechsten Anfang oder
+ *     Ende geordnet, die Suche laeuft ueber ein Gitter (Vorbild Vectorblade: in
+ *     Nachbarschaften zeichnen, nicht quer ueber den Schirm). Gemessen mit host_cost.c
+ *     SW_SORT=5 (2026-10-14): Highscore-Seite 42,3k -> 35,9k Zyklen, Graben -14 %: das
+ *     SDK zentriert den Strahl nach jedem Sprung ueber 24 Einheiten neu (~211 Zyklen),
+ *     und Zuege, die sich beruehren, brauchen keinen Sprung.
+ *  Ist der Puffer voll (SB_MAX), wird direkt gezeichnet (vx_rstats.unsorted). Die
+ *  Kosten je Tag (Budget) werden beim Ausgeben dem Tag des Strichs zugeschrieben. */
+#define SB_MAX     1024
+#define SB_SUBJECT 1                /* Graben oder Paneel: wird von Kraftfeldern verdeckt */
+typedef struct sstroke { int16_t x0, y0, x1, y1; uint8_t b, fl, wedge, pad; uint16_t bt; } sstroke;
+static sstroke s_sb[SB_MAX];
+static int s_sb_n;
+#define WG_MAX 12
+typedef struct wedge { int16_t px[8], py[8]; uint8_t n; int16_t lx, ly; } wedge;
+static wedge s_wg[WG_MAX];
+static int s_wg_n, s_wg_open = -1;
+static int s_occl;                  /* Einstellung occl */
+static int s_bt_idx = -1;           /* Index des laufenden Tags in s_bt (bt_open), -1 keiner */
+static void sb_out(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b, int bt);
+static inline int16_t clamp16(int32_t v) { return (int16_t)(v > 32000 ? 32000 : (v < -32000 ? -32000 : v)); }
+
 static void stroke(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
 {
     if (s_dim < 256) b = b * s_dim >> 8;
@@ -173,16 +208,34 @@ static void stroke(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
     vx_tag_strokes[s_cur_tag & 0xffff]++;
 #endif
     if (!clip(&x0, &y0, &x1, &y1)) return;
-    /* Die Kommandoliste ist voll: lieber den Rest des Bildes weglassen als einen Strich
-     * halb (dann zaehlte das SDK ihn als dropped, und nichts auf dem Bild waere mehr
-     * verlaesslich). Ein Strich braucht hoechstens rund 30 Befehle. */
-    if (vx_list_room() < 64) { vx_rstats.list_full++; return; }
     int32_t a, c, d, e;
     vx_map(x0, y0, s_hud, &a, &c);
     vx_map(x1, y1, s_hud, &d, &e);
     if (a == d && c == e) { d++; }           /* ein Punkt (Stern, Schuss): ein winziger Strich */
-    out(a, c, d, e, b);
-    vx_rstats.strokes++;
+    /* ein Kraftfeld des Grabens: seine Striche haengen aneinander (7 Kanten, 8 Ecken), die
+     * Ecken werden fuer den Umriss gesammelt (sb_flush) */
+    int wg = 0;
+    if (s_occl && s_sec == SW_TAG_PANEL && (s_key >> 1) == 1) {
+        if (s_wg_open >= 0 && (s_wg[s_wg_open].lx != a || s_wg[s_wg_open].ly != c || s_wg[s_wg_open].n >= 8)) s_wg_open = -1;
+        if (s_wg_open < 0 && s_wg_n < WG_MAX) {
+            s_wg_open = s_wg_n++;
+            wedge *w = &s_wg[s_wg_open];
+            w->n = 1; w->px[0] = (int16_t)a; w->py[0] = (int16_t)c;
+        }
+        if (s_wg_open >= 0) {
+            wedge *w = &s_wg[s_wg_open];
+            w->px[w->n] = (int16_t)d; w->py[w->n] = (int16_t)e; w->n++;
+            w->lx = d; w->ly = e;
+            wg = s_wg_open + 1;
+        }
+    }
+    if (s_sb_n >= SB_MAX) { vx_rstats.unsorted++; sb_out(a, c, d, e, b, s_bt_idx); return; }
+    sstroke *s = &s_sb[s_sb_n++];
+    s->x0 = clamp16(a); s->y0 = clamp16(c); s->x1 = clamp16(d); s->y1 = clamp16(e);
+    s->b = (uint8_t)b;
+    s->fl = (uint8_t)((s_sec == SW_TAG_TRENCH || s_sec == SW_TAG_PANEL) ? SB_SUBJECT : 0);
+    s->wedge = (uint8_t)wg;
+    s->bt = (uint16_t)s_bt_idx;
 }
 
 void vx_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int bright)
@@ -399,17 +452,39 @@ static int phase_banner(void)  { return s_phase >= SW_PHSBNR && s_phase <= SW_PH
 static int phase_attract(void) { return s_phase >= SW_PHSBNR && s_phase <= SW_PHSHIS + 1; }
 
 /* Anleitungsseite (Phase INS): die Zeilen sind die Meldungen FLI.. (0x0F Titel, dann
- * fuenf Punkte zu 3, 4, 3, 2 und 3 Zeilen), sie erscheinen nacheinander. Gekuerzt steht
- * nur der Titel und der neueste Punkt da: alle fuenf auf einmal sind rund 1550 Striche,
- * ein Punkt hoechstens 360. */
+ * fuenf Punkte zu 3, 4, 3, 2 und 3 Zeilen), sie erscheinen nacheinander. Gekuerzt stehen
+ * sie auf DREI SEITEN zu zwei Punkten (Vorgabe 2026-10-14: 1+2, 3+4, 5): alle fuenf auf
+ * einmal sind rund 1550 Striche, zwei Punkte bis 630. Zu sehen ist die Seite des neuesten
+ * Punkts; der Titel und PULL TRIGGER TO START bleiben weg. */
 static const uint8_t INS_ITEM[5] = { SW_MS_FLI + 1, SW_MS_FLI + 4, SW_MS_FLI + 8, SW_MS_FLI + 11, SW_MS_FLI + 13 };
 static unsigned s_ins_max;      /* hoechste Zeile der Anleitung im vorigen Bild */
 static int phase_ins(void) { return s_phase >= SW_PHSINS && s_phase <= SW_PHSINS + 1; }
 static unsigned ins_first_shown(void)
 {
-    unsigned first = INS_ITEM[0];
-    for (int i = 0; i < 5; i++) if (s_ins_max >= INS_ITEM[i]) first = INS_ITEM[i];
-    return first;
+    unsigned k = 0;
+    for (unsigned i = 0; i < 5; i++) if (s_ins_max >= INS_ITEM[i]) k = i;
+    return INS_ITEM[(k / 2) * 2];
+}
+
+/* Die Explosion des Todessterns (VWXPLN, Tag DSTAR 4): bis 63 konzentrische Kreise und Ringe
+ * zu je 28 Strichen in einem Bild (ueber 1700). Davon bleiben hoechstens XP_MAX (jeder n-te
+ * Aufruf der Kreisroutine VJBCR2, die am Anfang endet; Vorgabe 2026-10-14: "massiv
+ * reduzieren"). Gezaehlt wird vor dem Zeichnen ueber den Abschnitt der Liste. */
+#define XP_MAX 8
+static unsigned s_xp_step, s_xp_i;
+static void xp_plan(const sw_machine *m, unsigned pc, unsigned tag)
+{
+    unsigned n = 0;
+    while (pc + 1u < 0x3000u && m->vgtag[pc >> 1] == tag) {
+        const unsigned w = vg_word(m, pc);
+        const unsigned op = w >> 13;
+        if (op == 1) break;
+        if (w == SW_VJBCR2) n++;
+        pc += op == 0 ? 4 : 2;
+    }
+    s_xp_step = (n + XP_MAX - 1) / XP_MAX;
+    if (s_xp_step < 1) s_xp_step = 1;
+    s_xp_i = 0;
 }
 
 /* ── Budget (Einstellung budget) ──────────────────────────────────────────────
@@ -473,7 +548,183 @@ static void bt_open(unsigned tag)
     if (!e) return;
     e->seen = 1;
     s_bt_cur = e;
+    s_bt_idx = (int)(e - s_bt);
     s_bt_mark = vx_list_cycles();
+}
+
+/* ── sb_flush: Umrisse, Verdeckung, Zuege, Reihenfolge, Ausgabe ──────────── */
+static void sb_out(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b, int bt)
+{
+    /* Die Kommandoliste ist voll: lieber den Rest des Bildes weglassen als einen Strich
+     * halb (dann zaehlte das SDK ihn als dropped, und nichts auf dem Bild waere mehr
+     * verlaesslich). Ein Strich braucht hoechstens rund 30 Befehle. */
+    if (vx_list_room() < 64) { vx_rstats.list_full++; return; }
+    const uint32_t c0 = vx_list_cycles();
+    out(x0, y0, x1, y1, b);
+    vx_rstats.strokes++;
+    if (bt >= 0 && bt < BT_SIZE) s_bt[bt].now += vx_list_cycles() - c0;
+}
+
+static inline int64_t cross3(int32_t ox, int32_t oy, int32_t ax, int32_t ay, int32_t bx, int32_t by)
+{
+    return (int64_t)(ax - ox) * (by - oy) - (int64_t)(ay - oy) * (bx - ox);
+}
+
+/* Die konvexe Huelle der Ecken eines Kraftfelds (Andrew, hoechstens 8 Punkte), gegen den
+ * Uhrzeigersinn; w->n wird die Zahl der Eckpunkte (0: kein Umriss). */
+static void wedge_hull(wedge *w)
+{
+    int n = w->n;
+    int16_t x[8], y[8], hx[16], hy[16];
+    for (int i = 0; i < n; i++) { x[i] = w->px[i]; y[i] = w->py[i]; }
+    for (int i = 1; i < n; i++) {                       /* nach x, dann y */
+        int16_t tx = x[i], ty = y[i];
+        int j = i;
+        while (j > 0 && (x[j - 1] > tx || (x[j - 1] == tx && y[j - 1] > ty))) { x[j] = x[j - 1]; y[j] = y[j - 1]; j--; }
+        x[j] = tx; y[j] = ty;
+    }
+    int k = 0;
+    for (int i = 0; i < n; i++) {                       /* untere Kette */
+        while (k >= 2 && cross3(hx[k - 2], hy[k - 2], hx[k - 1], hy[k - 1], x[i], y[i]) <= 0) k--;
+        hx[k] = x[i]; hy[k] = y[i]; k++;
+    }
+    for (int i = n - 2, t = k + 1; i >= 0; i--) {       /* obere Kette */
+        while (k >= t && cross3(hx[k - 2], hy[k - 2], hx[k - 1], hy[k - 1], x[i], y[i]) <= 0) k--;
+        hx[k] = x[i]; hy[k] = y[i]; k++;
+    }
+    k--;                                                /* der letzte ist der erste */
+    if (k < 3) { w->n = 0; return; }
+    for (int i = 0; i < k && i < 8; i++) { w->px[i] = hx[i]; w->py[i] = hy[i]; }
+    w->n = (uint8_t)(k > 8 ? 8 : k);
+}
+
+/* Der Teil der Strecke A-B im Umriss, als [tin, tout] in 1/65536 (Cyrus-Beck). 0: keiner. */
+static int wedge_inside(const wedge *w, int32_t ax, int32_t ay, int32_t bx, int32_t by, int32_t *tin, int32_t *tout)
+{
+    int64_t ti = 0, to = 65536;
+    for (int i = 0; i < w->n; i++) {
+        const int j = i + 1 < w->n ? i + 1 : 0;
+        const int32_t ex = w->px[j] - w->px[i], ey = w->py[j] - w->py[i];
+        const int64_t f0 = (int64_t)ex * (ay - w->py[i]) - (int64_t)ey * (ax - w->px[i]);
+        const int64_t f1 = (int64_t)ex * (by - ay) - (int64_t)ey * (bx - ax);
+        if (f1 == 0) { if (f0 < 0) return 0; continue; }
+        const int64_t t = -f0 * 65536 / f1;
+        if (f1 > 0) { if (t > ti) ti = t; }
+        else        { if (t < to) to = t; }
+    }
+    if (ti >= to) return 0;
+    *tin = (int32_t)ti; *tout = (int32_t)to;
+    return 1;
+}
+
+#define SB_CELL 2048
+#define SB_NC   17                  /* 32768 / SB_CELL + 1 */
+static int16_t  s_head[SB_NC * SB_NC];
+static int16_t  s_nxt[2 * SB_MAX];  /* je Zelle eine Liste von Enden: 2z Anfang, 2z + 1 Ende des Zugs z */
+static uint8_t  s_used[SB_MAX];
+static uint16_t s_zs[SB_MAX], s_zl[SB_MAX];
+static inline int sb_cell(int32_t v) { int c = (int)((v + 16384) / SB_CELL); return c < 0 ? 0 : (c >= SB_NC ? SB_NC - 1 : c); }
+
+static void sb_flush(void)
+{
+    /* 1. Umrisse der Kraftfelder */
+    for (int i = 0; i < s_wg_n; i++) wedge_hull(&s_wg[i]);
+    /* 2. Verdeckung: Striche des Grabens an den Umrissen abschneiden; was ein Umriss
+     *    verdeckt, faellt weg, der Rest bleibt als ein oder mehrere Stuecke */
+    const int n0 = s_sb_n;
+    for (int i = 0; i < n0 && s_wg_n; i++) {
+        sstroke *s = &s_sb[i];
+        if (!(s->fl & SB_SUBJECT) || !s->b) continue;
+        int32_t piece[2 * (WG_MAX + 1)];
+        int np = 1;
+        piece[0] = 0; piece[1] = 65536;
+        const int last = s->wedge ? s->wedge - 1 : s_wg_n;     /* ein Feld verdeckt nur spaeter gezeichnete */
+        for (int wi = 0; wi < last && np; wi++) {
+            const wedge *w = &s_wg[wi];
+            int32_t ti, to;
+            if (!w->n || !wedge_inside(w, s->x0, s->y0, s->x1, s->y1, &ti, &to)) continue;
+            int32_t np2 = 0, p2[2 * (WG_MAX + 1)];
+            for (int p = 0; p < np; p++) {
+                const int32_t a = piece[2 * p], b = piece[2 * p + 1];
+                if (ti >= b || to <= a) { p2[2 * np2] = a; p2[2 * np2 + 1] = b; np2++; continue; }
+                if (ti - a > 256 && np2 < WG_MAX + 1) { p2[2 * np2] = a; p2[2 * np2 + 1] = ti; np2++; }
+                if (b - to > 256 && np2 < WG_MAX + 1) { p2[2 * np2] = to; p2[2 * np2 + 1] = b; np2++; }
+            }
+            np = np2;
+            for (int p = 0; p < 2 * np; p++) piece[p] = p2[p];
+        }
+        if (np == 1 && piece[0] == 0 && piece[1] == 65536) continue;
+        vx_rstats.clipped++;
+        if (!np) { s->b = 0; continue; }
+        const int32_t x0 = s->x0, y0 = s->y0, dx = s->x1 - x0, dy = s->y1 - y0;
+        for (int p = 0; p < np; p++) {
+            sstroke *t = s;
+            if (p) {
+                if (s_sb_n >= SB_MAX) break;
+                t = &s_sb[s_sb_n++];
+                *t = *s;
+                t->fl = 0; t->wedge = 0;
+            }
+            const int32_t a = piece[2 * p], b = piece[2 * p + 1];
+            t->x0 = (int16_t)(x0 + ((int64_t)dx * a >> 16)); t->y0 = (int16_t)(y0 + ((int64_t)dy * a >> 16));
+            t->x1 = (int16_t)(x0 + ((int64_t)dx * b >> 16)); t->y1 = (int16_t)(y0 + ((int64_t)dy * b >> 16));
+            if (t->x0 == t->x1 && t->y0 == t->y1) t->x1++;
+        }
+    }
+    /* 3. Zuege: Striche, die am Ende des vorigen beginnen, in derselben Helligkeit */
+    int nz = 0;
+    for (int i = 0; i < s_sb_n; ) {
+        if (!s_sb[i].b) { i++; continue; }
+        int j = i + 1;
+        while (j < s_sb_n && s_sb[j].b == s_sb[i].b && s_sb[j].x0 == s_sb[j - 1].x1 && s_sb[j].y0 == s_sb[j - 1].y1) j++;
+        s_zs[nz] = (uint16_t)i; s_zl[nz] = (uint16_t)(j - i); nz++;
+        i = j;
+    }
+    /* 4. Reihenfolge: gierig der naechste Anfang oder das naechste Ende, gesucht im Gitter
+     *    (die Zelle des Stifts und ihre Ringe; ein Ring weiter wird nachgesehen, weil ein
+     *    Treffer im Ring r weiter weg sein kann als einer im Ring r + 1) */
+    for (int c = 0; c < SB_NC * SB_NC; c++) s_head[c] = -1;
+    for (int z = nz - 1; z >= 0; z--) {
+        const sstroke *a = &s_sb[s_zs[z]], *e = &s_sb[s_zs[z] + s_zl[z] - 1];
+        int c = sb_cell(a->y0) * SB_NC + sb_cell(a->x0);
+        s_nxt[2 * z] = s_head[c]; s_head[c] = (int16_t)(2 * z);
+        c = sb_cell(e->y1) * SB_NC + sb_cell(e->x1);
+        s_nxt[2 * z + 1] = s_head[c]; s_head[c] = (int16_t)(2 * z + 1);
+        s_used[z] = 0;
+    }
+    int32_t px = 0, py = 0;
+    for (int n = 0; n < nz; n++) {
+        int best = -1, rev = 0;
+        int64_t bd = -1;
+        const int pcx = sb_cell(px), pcy = sb_cell(py);
+        for (int ring = 0; ring < SB_NC; ring++) {
+            for (int cy = pcy - ring; cy <= pcy + ring; cy++) {
+                if (cy < 0 || cy >= SB_NC) continue;
+                const int edge_y = cy == pcy - ring || cy == pcy + ring;
+                for (int cx = pcx - ring; cx <= pcx + ring; cx += (edge_y || ring == 0) ? 1 : 2 * ring) {
+                    if (cx < 0 || cx >= SB_NC) continue;
+                    for (int h = s_head[cy * SB_NC + cx]; h >= 0; h = s_nxt[h]) {
+                        const int z = h >> 1;
+                        if (s_used[z]) continue;
+                        const sstroke *s = (h & 1) ? &s_sb[s_zs[z] + s_zl[z] - 1] : &s_sb[s_zs[z]];
+                        const int32_t x = (h & 1) ? s->x1 : s->x0, y = (h & 1) ? s->y1 : s->y0;
+                        const int64_t d = (int64_t)(x - px) * (x - px) + (int64_t)(y - py) * (y - py);
+                        if (bd < 0 || d < bd) { bd = d; best = z; rev = h & 1; }
+                    }
+                }
+            }
+            if (best >= 0 && ring > 0) break;           /* der Ring nach dem ersten Treffer ist durchsucht */
+            if (best >= 0 && ring == 0) continue;        /* noch den Nachbarring */
+        }
+        if (best < 0) break;
+        s_used[best] = 1;
+        const int a = s_zs[best], e = a + s_zl[best] - 1;
+        if (!rev) { for (int k = a; k <= e; k++) sb_out(s_sb[k].x0, s_sb[k].y0, s_sb[k].x1, s_sb[k].y1, s_sb[k].b, s_sb[k].bt == 0xffff ? -1 : s_sb[k].bt); px = s_sb[e].x1; py = s_sb[e].y1; }
+        else      { for (int k = e; k >= a; k--) sb_out(s_sb[k].x1, s_sb[k].y1, s_sb[k].x0, s_sb[k].y0, s_sb[k].b, s_sb[k].bt == 0xffff ? -1 : s_sb[k].bt); px = s_sb[a].x0; py = s_sb[a].y0; }
+    }
+    s_sb_n = 0;
+    s_wg_n = 0;
+    s_wg_open = -1;
 }
 
 /* Vor dem Bild: was weg muss, nach den Kosten des vorigen. */
@@ -540,11 +791,17 @@ static int tag_hidden(unsigned tag, int *hud)
     if (sec == SW_TAG_COIN) return 1;
     if (sec == SW_TAG_MESS && (key == SW_MS_INS || (key >= SW_MS_FRE && key <= SW_MS_FRE + 3) ||
                                key == SW_MS_CRD || key == SW_MS_CRD + 1)) return 1;
+    /* Die vier Testpunkte in den Ecken (VJINIT): am Automaten zum Einstellen der Bildgroesse,
+     * hier macht das die Kalibrierung (Vorgabe 2026-10-14). */
+    if (sec == SW_TAG_INIT) return 1;
+    s_sec = sec;
+    s_key = key;
     if (s_short) {
         if ((sec == SW_TAG_SCORE || sec == SW_TAG_COIN) && (phase_attract() || phase_hiscore())) return 1;
         if (phase_hiscore() && sec == SW_TAG_MESS && key <= SW_MS_CRD + 1) return 1;   /* Copyright, GAME OVER, Muenzen, Credits, PULL TRIGGER */
-        /* Keine Sterne im ganzen Attract: lieber das Bild vollstaendig (Vorgabe 2026-10-14). */
-        if ((sec == SW_TAG_STAR || sec == SW_TAG_STARSEC) && (phase_attract() || phase_hiscore())) return 1;
+        /* Im Attract nur jeder achte Stern (8 statt 64): ein paar sollen zu sehen sein, aber
+         * das Bild bleibt vollstaendig (Vorgabe 2026-10-14). */
+        if (sec == SW_TAG_STAR && (phase_attract() || phase_hiscore()) && (key & 7) != 0) return 1;
         if (phase_ins() && sec == SW_TAG_MESS && key >= INS_ITEM[0] && key < ins_first_shown()) return 1;
         /* Titel (FLIGHT INSTRUCTIONS TO RED FIVE) und PULL TRIGGER TO START weg: der laengste
          * Punkt (2., vier Zeilen) allein sind rund 360 Striche, mehr passt nicht ruhig. */
@@ -602,8 +859,8 @@ static int tag_hidden(unsigned tag, int *hud)
  * und endet mit der Phase. Die Zeilen des Spiels selbst (SW_TAG_SPMESS) werden nicht
  * gezeichnet. */
 #define CRAWL_N      8              /* Zeilen: SPMS1 .. SPMSZ - 1 */
-#define CRAWL_WIN    300            /* Hoehe des Fensters in 1/100 Zeilenabstaenden */
-#define CRAWL_FIT    232            /* die laengste Zeile fuellt 232/256 der Bildbreite */
+#define CRAWL_WIN    320            /* Hoehe des Fensters in 1/100 Zeilenabstaenden ("ein bisschen mehr", 2026-10-14: 300 -> 320; 340 waren 42000 Zyklen) */
+#define CRAWL_FIT    244            /* die laengste Zeile fuellt 244/256 der Bildbreite */
 #define CRAWL_Y_BOT  (-128 * 256)   /* unten im Fenster (x256) */
 #define CRAWL_Y_TOP  (70 * 256)     /* oben im Fenster */
 #define CRAWL_CHARS  40
@@ -703,6 +960,13 @@ void vx_render_frame(const sw_machine *m)
     unsigned ins_max = 0;
     s_phase = RAM8((sw_machine *)m, SW_PHASE);
     s_short = vx_set.attract == VX_ATTRACT_SHORT;
+    s_trench_simple = vx_set.trench == VX_TRENCH_SIMPLE;
+    s_xp_step = 1;
+    s_occl = vx_set.occl;
+    s_sb_n = 0;
+    s_wg_n = 0;
+    s_wg_open = -1;
+    s_bt_idx = -1;
     /* Flug: Phasen 1D..3A (Weltraum bis Tode) und die Explosion des Todessterns (DX1..DX3);
      * alles andere ist eine Seite. */
     s_fit = !((s_phase >= SW_PHSBGN && s_phase <= SW_PHSB0D + 1) || (s_phase >= SW_PHSDX1 && s_phase <= SW_PHSDX3 + 1));
@@ -717,6 +981,7 @@ void vx_render_frame(const sw_machine *m)
             if (t != tag || ops == 0) {
                 tag = t;
                 hidden = tag_hidden(tag, &s_hud);
+                if (t == SW_TAG(SW_TAG_DSTAR, 4)) xp_plan(m, pc, t);
                 bt_open(tag);
                 if (s_bt_cur && s_bt_cur->drop) hidden = 1;
                 if (SW_TAG_SECTION(tag) == SW_TAG_SPMESS) crawl = 1;
@@ -756,6 +1021,14 @@ void vx_render_frame(const sw_machine *m)
             continue;
         case 5: {   /* JSRL */
             unsigned target = (w & 0x1fff) << 1;
+            if (w == SW_VJBCR2 && s_xp_step > 1 && s_sec == SW_TAG_DSTAR && s_key == 4 && depth == 0 &&
+                (s_xp_i++ % s_xp_step) != 0) {
+                /* ein Kreis der Explosion, der wegbleibt; die Routine endet mit SCAL VGSCAL und
+                 * CNTR (Vektor-ROM 3B46), das muss auch ohne sie geschehen */
+                s.bin = (SW_VGSCAL >> 8) & 7; s.lin = SW_VGSCAL & 0xff;
+                s.x = s.y = 0;
+                continue;
+            }
             stack[sp & 3] = pc;
             sp++;
             pc = target;
@@ -772,12 +1045,24 @@ void vx_render_frame(const sw_machine *m)
             continue;
         }
         int32_t nx = s.x + scaled(&s, dx), ny = s.y + scaled(&s, dy);
-        if (zz && !hidden) stroke(s.x, s.y, nx, ny, bright_of(s_zz_flat ? 7 : zz, s.lum));
+        /* Farbe 0 ist auf dem Farbmonitor des Automaten schwarz, also unsichtbar: so zeichnet das
+         * Spiel zerstoerte Bunker und Turmspitzen weiter (gdview, VGCOFF). Graben einfach: an
+         * Wandpaneelen und Geschuetzen (nicht den Kraftfeldern) faellt weg, was kuerzer als
+         * TRENCH_MIN ist, das Innenleben ferner Paneele. */
+        if (zz && !hidden && s.color) {
+            int keep = 1;
+            if (s_trench_simple && s_sec == SW_TAG_PANEL && (s_key >> 1) != 1) {
+                const int32_t ax = nx > s.x ? nx - s.x : s.x - nx, ay = ny > s.y ? ny - s.y : s.y - ny;
+                if (ax < TRENCH_MIN && ay < TRENCH_MIN) { keep = 0; vx_rstats.skipped++; }
+            }
+            if (keep) stroke(s.x, s.y, nx, ny, bright_of(s_zz_flat ? 7 : zz, s.lum));
+        }
         s.x = nx;
         s.y = ny;
     }
 done:
     if (s_short && phase_banner()) crawl_draw(m);
+    sb_flush();
     bt_finish();
     s_hiscore_seen = hisc;
     s_ins_max = phase_ins() ? ins_max : 0;

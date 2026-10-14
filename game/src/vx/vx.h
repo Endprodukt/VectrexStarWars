@@ -33,6 +33,7 @@ enum { VX_STARS_ALL, VX_STARS_HALF, VX_STARS_QUARTER, VX_STARS_OFF, VX_STARS_N }
 enum { VX_PLANE_ALL, VX_PLANE_GUNS, VX_PLANE_NOSE, VX_PLANE_OFF, VX_PLANE_N };
 enum { VX_SHIELD_GAUGE, VX_SHIELD_NUMBER, VX_SHIELD_N };
 enum { VX_ATTRACT_FULL, VX_ATTRACT_SHORT, VX_ATTRACT_N };
+enum { VX_TRENCH_FULL, VX_TRENCH_SIMPLE, VX_TRENCH_N };
 
 enum { VX_ORIENT_VERTICAL, VX_ORIENT_HORIZONTAL, VX_ORIENT_N };
 
@@ -53,6 +54,8 @@ typedef struct vx_settings {
     int32_t plane;          /* VX_PLANE_*: Nase und Kanonen des X-Wings */
     int32_t shield;         /* VX_SHIELD_* */
     int32_t attract;        /* VX_ATTRACT_*: lange Textseiten im Attract gekuerzt */
+    int32_t trench;         /* VX_TRENCH_*: Innenleben ferner Wandpaneele und Geschuetze weg */
+    int32_t occl;           /* 1: die Kraftfelder im Graben verdecken, was hinter ihnen liegt (render.c) */
     int32_t budget;         /* 1: Bild ueber dem 50-Hz-Budget wird nach Rang gekuerzt (render.c) */
     int32_t bright;         /* Helligkeit 40..127 (Strich normaler Intensitaet des Automaten) */
     int32_t hz;             /* 50 oder 60 */
@@ -127,7 +130,7 @@ int  vx_input_menu_combo(void);          /* 1: Knoepfe 3+4 lange genug gehalten 
 
 /* ── Zeichnen (render.c) ─────────────────────────────────────────────────── */
 typedef struct vx_render_stats {
-    uint32_t strokes, skipped, clipped, budget_cut, list_full, avg_ops, cycles;
+    uint32_t strokes, skipped, clipped, budget_cut, list_full, unsorted, avg_ops, cycles;
 } vx_render_stats;
 extern vx_render_stats vx_rstats;
 
