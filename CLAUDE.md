@@ -4,8 +4,9 @@ Star Wars (Atari 1983) fuer Vectrex + UVMC2 (Ultimate Vectrex Multicart 2, RP235
 von Hand nach C portierte Automat aus `F:\Star Wars New` (Star Wars Enhanced, `src/game`, `src/mbox`, `src/core`),
 hier als eigenstaendige Kopie in `game/src/sw/`. Die Enhanced-Erweiterungen (enhance.c, Dogfight, Verdeckung,
 Zwischenbilder) gehoeren NICHT hierher (Vorgabe des Besitzers 2026-10-14: unabhaengiger Port).
-Sprache fuer Kommentare, Doku und Commits: Deutsch. Sichtbare Texte im Spiel: Englisch. Der kopierte Spielkern
-behaelt seine englischen Kommentare; Aenderungen daran sind mit "(Vectrex-Port: ...)" markiert.
+Sprache: **Kommentare im Quelltext IMMER Englisch** (Vorgabe des Besitzers 2026-10-15; gilt fuer game/, host/,
+Makefile, tools/). Doku (docs/, README, CLAUDE.md) und Commits: Deutsch. Sichtbare Texte im Spiel: Englisch.
+Aenderungen am kopierten Spielkern sind mit "(Vectrex port: ...)" markiert.
 
 Lies zuerst `docs/STATUS.md` (Stand, Fehler, Aufgaben), dann `docs/RESUME.md` (so geht es weiter) und
 `docs/DESIGN.md` (Architektur, Messwerte, Entscheidungen). Stil: `docs/STYLE.md`.

@@ -1,12 +1,12 @@
-/* settings.c - Einstellungen und NOVRAM auf der SD-Karte.
+/* settings.c - settings and NOVRAM on the SD card.
  *
- *   config/STARWARS.CFG   Einstellungen dieses Ports, Text "name wert" je Zeile
- *   config/STARWARS.NV    das NOVRAM des Automaten (256 Byte, je 4 Bit): Optionen
- *                         des Spiels, Buchhaltung, die besten drei Punktzahlen
+ *   config/STARWARS.CFG   settings of this port, text "name value" per line
+ *   config/STARWARS.NV    the arcade NOVRAM (256 bytes, 4 bits each): game options,
+ *                         bookkeeping, the best three scores
  *
- * Fehlt ein Eintrag, gilt der Standard; unbekannte Eintraege werden ueberlesen.
- * Die Strahlkalibrierung der Konsole (config/uvm2.cfg, Knoepfe 2+3 beim Start) ist
- * Sache des Kits und steht nicht hier.
+ * A missing entry takes the default; unknown entries are skipped.
+ * The console's beam calibration (config/uvm2.cfg, buttons 2+3 at start-up) is the
+ * kit's business and does not live here.
  */
 #include "vx.h"
 
@@ -22,15 +22,15 @@ vx_settings vx_set;
 void vx_settings_apply_profile(vx_settings *s, int profile)
 {
     switch (profile) {
-    case VX_PROF_ARCADE:        /* alles wie am Automaten: flackert, wo das Bild voll ist */
+    case VX_PROF_ARCADE:        /* everything as on the arcade machine: flickers where the picture is full */
         s->stars = VX_STARS_ALL; s->plane = VX_PLANE_ALL; s->shield = VX_SHIELD_GAUGE;
         s->attract = VX_ATTRACT_FULL; s->budget = 0; s->trench = VX_TRENCH_FULL; s->occl = 0; s->depth = 0;
         break;
-    case VX_PROF_BALANCED:      /* der Standard: was kaum fehlt, faellt weg */
+    case VX_PROF_BALANCED:      /* the default: what is hardly missed is dropped */
         s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_BARS;
         s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = 1;
         break;
-    case VX_PROF_SMOOTH:        /* so ruhig wie moeglich */
+    case VX_PROF_SMOOTH:        /* as steady as possible */
         s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_BARS;
         s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = 1;
         break;
@@ -46,19 +46,19 @@ void vx_settings_defaults(vx_settings *s)
     vx_settings_apply_profile(s, VX_PROF_BALANCED);
     s->bright = 96;
     s->hz = 50;
-    /* VERTICAL (Vorgabe des Besitzers 2026-10-15: nativ, nichts abschneiden): das ganze 4:3-Bild des
-     * Automaten unverzerrt auf die sichtbare Breite der stehenden Roehre (+-16500, docs/12 des Kits),
-     * also alles kleiner; oben und unten bleibt Platz, die Anzeigen ruecken hoch (hud_y).
-     * HORIZONTAL: gedreht liegt die Breite des Automaten auf der langen Achse der Roehre;
-     * 4:3, die Hoehe (dann quer zur Vectrex) bleibt in den 15500. */
-    s->cfgver = 2;
+    /* VERTICAL (owner's requirement 2026-10-15: the whole tube, nothing cut off): positions
+     * fill the visible window of the upright tube (about +-18000 x +-20500 measured on one
+     * console, docs/08 and 12 of the kit; a little margin here), the objects keep the arcade
+     * proportions (render.c). HORIZONTAL: rotated, the arcade width lies along the long axis
+     * of the tube; the plain 4:3 picture, the height (then across) stays within the 15500. */
+    s->cfgver = 3;
     s->orient = VX_ORIENT_VERTICAL;
     s->pic[VX_ORIENT_VERTICAL].size_x = 16500;
-    s->pic[VX_ORIENT_VERTICAL].size_y = 12375;
+    s->pic[VX_ORIENT_VERTICAL].size_y = 19500;
     s->pic[VX_ORIENT_VERTICAL].win_x = 0;
     s->pic[VX_ORIENT_VERTICAL].hud_sx = 1000;
     s->pic[VX_ORIENT_VERTICAL].hud_sy = 1000;
-    s->pic[VX_ORIENT_VERTICAL].hud_y = 3500;
+    s->pic[VX_ORIENT_VERTICAL].hud_y = 0;
     s->pic[VX_ORIENT_HORIZONTAL].size_x = 19500;
     s->pic[VX_ORIENT_HORIZONTAL].size_y = 14625;
     s->pic[VX_ORIENT_HORIZONTAL].hud_sx = 1000;
@@ -70,7 +70,7 @@ void vx_settings_defaults(vx_settings *s)
     s->volume = 192;
 }
 
-/* ── Textdatei ───────────────────────────────────────────────────────────── */
+/* ── Text file ───────────────────────────────────────────────────────────── */
 typedef struct field { const char *name; int32_t *v; int32_t lo, hi; } field;
 
 static int fields(vx_settings *s, field *f)
@@ -133,7 +133,7 @@ int vx_settings_load_from(const char *path)
     uint32_t n = vx_file_read(path, s_buf, sizeof s_buf - 1);
     if (!n) return 0;
     s_buf[n] = 0;
-    static field f[56];      /* statisch: darunter laeuft noch FatFs, Kern 0 hat 4 KB Stack */
+    static field f[56];      /* static: FatFs still runs below this, core 0 has 4 KB of stack */
     int nf = fields(&vx_set, f);
     char *p = (char *)s_buf;
     while (*p) {
@@ -158,16 +158,16 @@ int vx_settings_load_from(const char *path)
             }
         }
     }
-    /* Eine Datei von vor dem nativen VERTICAL (cfgver < 2: beschnittenes Bild, 25333 breit): die Lage
-     * auf die neuen Vorgaben, der Rest bleibt. */
-    if (vx_set.cfgver < 2) {
+    /* A file from before the whole-tube VERTICAL (cfgver < 3; < 2: cropped picture, 25333 wide;
+     * 2: the 4:3 picture on the width only): placement to the new defaults, the rest stays. */
+    if (vx_set.cfgver < 3) {
         vx_settings def;
         vx_settings_defaults(&def);
         vx_set.pic[VX_ORIENT_VERTICAL] = def.pic[VX_ORIENT_VERTICAL];
-        if (vx_set.shield == VX_SHIELD_NUMBER) vx_set.shield = VX_SHIELD_BARS;
-        vx_set.cfgver = 2;
+        if (vx_set.cfgver < 2 && vx_set.shield == VX_SHIELD_NUMBER) vx_set.shield = VX_SHIELD_BARS;
+        vx_set.cfgver = 3;
     }
-    /* Ein gewaehltes Profil bestimmt die Sparstufen; nur CUSTOM nimmt sie einzeln. */
+    /* A chosen profile determines the savings; only CUSTOM takes them individually. */
     if (vx_set.profile != VX_PROF_CUSTOM) vx_settings_apply_profile(&vx_set, vx_set.profile);
     return 1;
 }
@@ -185,7 +185,7 @@ static int put_int(char *d, int32_t v)
 
 int vx_settings_save(void)
 {
-    static field f[56];      /* statisch: darunter laeuft noch FatFs, Kern 0 hat 4 KB Stack */
+    static field f[56];      /* static: FatFs still runs below this, core 0 has 4 KB of stack */
     int nf = fields(&vx_set, f);
     int p = 0;
     for (int i = 0; i < nf && p < (int)sizeof s_buf - 40; i++) {

@@ -58,6 +58,6 @@ int sw_splash_verify(const sw_machine *m)
 {
     /* The table follows the routine (SPLASH at D660). */
     for (uint32_t a = SW_SPLASH; a + sizeof TSPLSH <= 0x10000 && a < SW_SPLASH + 0x200; a++)
-        if (memcmp(&SW_ROMB(m->rom, a), TSPLSH, sizeof TSPLSH) == 0) return 0;   /* (Vectrex-Port: SW_ROMB) */
+        if (memcmp(&SW_ROMB(m->rom, a), TSPLSH, sizeof TSPLSH) == 0) return 0;   /* (Vectrex port: SW_ROMB) */
     return -1;
 }

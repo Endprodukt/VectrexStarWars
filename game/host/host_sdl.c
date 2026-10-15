@@ -1,21 +1,21 @@
-/* host_sdl.c - Simulator am PC: der vectrexInterface-Vertrag des Kits (v_directDraw32 & Co.)
- * mit SDL2. Dasselbe Spiel (src/) laeuft damit am PC und auf der UVMC2. Nach dem Vorbild von
+/* host_sdl.c - simulator on the PC: the kit's vectrexInterface contract (v_directDraw32 & co.)
+ * with SDL2. The same game (src/) runs with it on the PC and on the UVMC2. Modelled on
  * F:\VectrexDeepSeaHorror\game\host\host_sdl.c.
  *
- * DER SIMULATOR ERSETZT DIE ROEHRE NICHT: Helligkeit und Flackern entscheidet die Vectrex.
- * Die Zahl im Fenstertitel ("est") ist eine grobe Schaetzung der Buszyklen; genau misst
- * build/sw_cost.exe mit dem Strichgenerator des SDK (host_cost.c).
+ * THE SIMULATOR DOES NOT REPLACE THE TUBE: brightness and flicker are decided by the Vectrex.
+ * The number in the window title ("est") is a rough estimate of the bus cycles; the exact
+ * measurement is build/sw_cost.exe with the SDK's stroke generator (host_cost.c).
  *
- * Tasten:  Pfeile / WASD = Knueppel;  Y, Z, Leertaste = Knopf 1;  X = Knopf 2;  C = Knopf 3;  V = Knopf 4;
- *          M = Knoepfe 3+4 (Menue);  F1 = Zahlen im Titel;  F2 = Foto;  F3 = Nachleuchten;  Esc = Ende
- * Umgebung (Test ohne Fenster):
- *   SW_HEADLESS=1        kein Fenster, volle Geschwindigkeit, Zeit = Bilder / 50 Hz
- *   SW_IN='0-5:b=1; 10-200:jy=100,b=2'   Eingabeskript: Bereiche erster-letzter Bild, jx/jy -127..127, b = Knopfmaske
- *   SW_FRAMES=60,120     in diesen Bildern ein Foto (SW_OUT=praefix -> praefix_<bild>.png)
- *   SW_EVERY=n           jedes n-te Bild ein Foto
- *   SW_LAST=n            nach Bild n beenden
- *   SW_SD=ordner         die "SD-Karte" (Standard ../sdcard)
- *   SW_STATS=1           je 50 Bilder eine Zeile mit Strichen und Schaetzung
+ * Keys:  arrows / WASD = stick;  Y, Z, space = button 1;  X = button 2;  C = button 3;  V = button 4;
+ *        M = buttons 3+4 (menu);  F1 = numbers in the title;  F2 = screenshot;  F3 = phosphor;  Esc = quit
+ * Environment (test without a window):
+ *   SW_HEADLESS=1        no window, full speed, time = frames / 50 Hz
+ *   SW_IN='0-5:b=1; 10-200:jy=100,b=2'   input script: ranges first-last frame, jx/jy -127..127, b = button mask
+ *   SW_FRAMES=60,120     a screenshot in these frames (SW_OUT=prefix -> prefix_<frame>.png)
+ *   SW_EVERY=n           a screenshot every n-th frame
+ *   SW_LAST=n            quit after frame n
+ *   SW_SD=folder         the "SD card" (default ../sdcard)
+ *   SW_STATS=1           every 50 frames a line with strokes and estimate
  */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -31,7 +31,7 @@ int8_t  currentJoy2X, currentJoy2Y;
 
 #define WIN_W 720
 #define WIN_H 900
-#define DEFL_X 18000.0f     /* halbe sichtbare Breite / Hoehe der Roehre in Ablenkeinheiten */
+#define DEFL_X 18000.0f     /* half visible width / height of the tube in deflection units */
 #define DEFL_Y 22500.0f
 
 static SDL_Window *s_win;
@@ -42,7 +42,7 @@ static int s_frame, s_last = -1, s_strokes, s_jumps, s_peak;
 static uint32_t s_t0, s_next, s_est, s_est_peak;
 static int32_t s_px, s_py;
 
-/* ── PNG (unkomprimiert, ohne Fremdbibliothek) ───────────────────────────── */
+/* ── PNG (uncompressed, without a third-party library) ──────────────────── */
 static uint32_t crc_table[256];
 static void crc_init(void)
 {
@@ -119,7 +119,7 @@ static void shot(const char *path)
     printf("foto %s\n", path);
 }
 
-/* ── Eingabe ───────────────────────────────────────────────────────────── */
+/* ── input ─────────────────────────────────────────────────────────────── */
 static int s_key_jx, s_key_jy, s_key_b;
 
 static int script(int fr, int *jx, int *jy, int *b)
@@ -159,7 +159,7 @@ static int wanted(int fr)
     return 0;
 }
 
-/* ── Vertrag ───────────────────────────────────────────────────────────── */
+/* ── contract ──────────────────────────────────────────────────────────── */
 void vectrexinit(int mode) { (void)mode; }
 
 void v_init(void)
@@ -190,7 +190,7 @@ static int s_in_frame;
 static void begin_frame(void)
 {
     SDL_SetRenderTarget(s_ren, s_tex);
-    if (s_phosphor) {                                   /* Nachleuchten: das alte Bild nur abdunkeln */
+    if (s_phosphor) {                                   /* phosphor: only darken the old picture */
         SDL_SetRenderDrawBlendMode(s_ren, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(s_ren, 0, 0, 0, 190);
         SDL_RenderFillRect(s_ren, NULL);
@@ -203,9 +203,9 @@ static void begin_frame(void)
     s_px = s_py = 0;
 }
 
-/* Grobe Kosten eines Strichs in Buszyklen (an host_cost.c angeglichen: je Rampe rund 46, die Laenge
- * zaehlt kaum; ein Sprung ist eine weitere Rampe).
- * Nur zur Orientierung; genau misst host_cost.c. */
+/* Rough cost of a stroke in bus cycles (aligned with host_cost.c: about 46 per ramp, the length
+ * hardly counts; a jump is another ramp).
+ * Only for orientation; host_cost.c measures exactly. */
 static uint32_t isqrt64(uint64_t v) { uint64_t r = 0, bit = 1ull << 62; while (bit > v) bit >>= 2; while (bit) { if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; } else r >>= 1; bit >>= 2; } return (uint32_t)r; }
 
 void v_directDraw32(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t br)
@@ -214,7 +214,7 @@ void v_directDraw32(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t br)
     if (!s_in_frame) { begin_frame(); s_in_frame = 1; }
     s_strokes++;
     const int64_t dx = x1 - x0, dy = y1 - y0;
-    s_est += 40 + isqrt64((uint64_t)(dx * dx + dy * dy)) * 2 / 1000;   /* gemessen mit host_cost.c: rund 46 Zyklen je Rampe, Laenge kaum */
+    s_est += 40 + isqrt64((uint64_t)(dx * dx + dy * dy)) * 2 / 1000;   /* measured with host_cost.c: about 46 cycles per ramp, length hardly */
     if (x0 != s_px || y0 != s_py) {
         const int64_t jx = x0 - s_px, jy = y0 - s_py;
         s_jumps++;
@@ -226,7 +226,7 @@ void v_directDraw32(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t br)
     const int bx = (int)(WIN_W / 2 + x1 * sx), by = (int)(WIN_H / 2 - y1 * sy);
     const float v = br / 127.0f;
     const int core = (int)(230 * v * v * 0.5f + 230 * v * 0.5f);
-    SDL_SetRenderDrawColor(s_ren, (uint8_t)(core / 4), (uint8_t)(core / 4), (uint8_t)(core / 3), 255);   /* Hof */
+    SDL_SetRenderDrawColor(s_ren, (uint8_t)(core / 4), (uint8_t)(core / 4), (uint8_t)(core / 3), 255);   /* halo */
     SDL_RenderDrawLine(s_ren, ax - 1, ay, bx - 1, by);
     SDL_RenderDrawLine(s_ren, ax + 1, ay, bx + 1, by);
     SDL_RenderDrawLine(s_ren, ax, ay - 1, bx, by - 1);
@@ -237,7 +237,7 @@ void v_directDraw32(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t br)
 
 void v_setColour(uint32_t rgb) { (void)rgb; }
 
-/* Ton ueber SDL (32 kHz mono); ohne Fenster nichts (dann nur SW_WAV, host_plat.c). */
+/* Sound through SDL (32 kHz mono); nothing without a window (then only SW_WAV, host_plat.c). */
 static SDL_AudioDeviceID s_adev;
 int sw_host_audio_open(void)
 {
@@ -255,7 +255,7 @@ int sw_host_audio_space(void)
 {
     if (!s_adev) return 0;
     const int queued = (int)(SDL_GetQueuedAudioSize(s_adev) / 2);
-    return queued < 1600 ? 1600 - queued : 0;       /* 50 ms vorhalten, wie der Treiber der Buchse */
+    return queued < 1600 ? 1600 - queued : 0;       /* keep 50 ms ahead, like the driver of the jack */
 }
 void sw_host_audio_write(const int16_t *s, int n)
 {

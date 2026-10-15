@@ -1,13 +1,13 @@
-# Star Wars (Atari 1983) fuer Vectrex + UVMC2 — Build.
+# Star Wars (Atari 1983) for Vectrex + UVMC2 — build.
 #
-#   source ../tools/env.sh                (einmal je Shell; Pfade der Werkzeuge)
-#   mingw32-make host  < /dev/null        Simulator am PC -> build/sw_host.exe
-#   mingw32-make cost  < /dev/null        Kostenmessung mit dem Strichgenerator des SDK -> build/sw_cost.exe
-#   mingw32-make uvm2  < /dev/null        Cartridge-Image -> build_uvm2/starwars.um2
-#   mingw32-make sd    < /dev/null        beide Images in den Kartenordner ../sdcard/ (DER eine Ort)
+#   source ../tools/env.sh                (once per shell; paths of the tools)
+#   mingw32-make host  < /dev/null        simulator on the PC -> build/sw_host.exe
+#   mingw32-make cost  < /dev/null        cost measurement with the SDK's stroke generator -> build/sw_cost.exe
+#   mingw32-make uvm2  < /dev/null        cartridge image -> build_uvm2/starwars.um2
+#   mingw32-make sd    < /dev/null        both images into the card folder ../sdcard/ (THE one place)
 #
-# `< /dev/null` ist noetig: ohne geschlossene Standardeingabe haengt mingw32-make in dieser Umgebung.
-# Dieselben Quellen (src/) bauen fuer beide Ziele; nur host/ bzw. das SDK der UVMC2 sind verschieden.
+# `< /dev/null` is required: without a closed standard input mingw32-make hangs in this environment.
+# The same sources (src/) build for both targets; only host/ or the UVMC2 SDK differ.
 
 ifndef UVMC2_KIT
 UVMC2_KIT   := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../uvmc2-starter-kit)
@@ -18,10 +18,10 @@ VPY_C_SDK   ?= $(UVMC2_KIT)/sdk/vpy-c
 PITREX_INC  ?= $(UVMC2_KIT)/sdk/pitrex-sim/include
 AAE_DIR     ?= $(UVMC2_KIT)/third_party/aae
 
-# Das Spiel: der von Hand nach C portierte Automat (src/sw, aus Star Wars Enhanced) und der Vectrex-Teil (src/vx).
+# The game: the arcade machine hand-ported to C (src/sw, from Star Wars Enhanced) and the Vectrex side (src/vx).
 SW_SRCS      = $(wildcard src/sw/core/*.c src/sw/avg/*.c src/sw/mbox/*.c src/sw/game/*.c src/sw/sound/*.c)
 VX_SRCS      = src/vx/main.c src/vx/render.c src/vx/input.c src/vx/menu.c src/vx/settings.c src/vx/romload.c
-ZIP_SRCS     = $(AAE_DIR)/romzip.c $(AAE_DIR)/puff.c   # romzip.c bindet junzip.c ein (ohne stdio auf der Cartridge)
+ZIP_SRCS     = $(AAE_DIR)/romzip.c $(AAE_DIR)/puff.c   # romzip.c includes junzip.c (without stdio on the cartridge)
 VPY_SRCS     = $(VPY_C_SDK)/vpy.c
 GAME_SRCS    = $(SW_SRCS) $(VX_SRCS) $(ZIP_SRCS) $(VPY_SRCS)
 GAME_HDRS    = $(wildcard src/sw/*/*.h src/vx/*.h)
@@ -42,13 +42,13 @@ $(HOST_EXE): $(GAME_SRCS) $(GAME_HDRS) host/host_sdl.c host/host_plat.c
 	mkdir -p build
 	$(HOST_CC) $(HOST_FLAGS) $(GAME_SRCS) host/host_sdl.c host/host_plat.c -o $@ $(SDL_LIB)
 
-# Kostenmessung: das Spiel mit dem ECHTEN Strichgenerator des SDK (uvm2_draw.c) auf simuliertem Bus. Braucht das
-# Rust-Strahlmodell fuer den Host (einmal: rustup target add x86_64-pc-windows-gnu). Siehe host/host_cost.c.
+# Cost measurement: the game with the REAL stroke generator of the SDK (uvm2_draw.c) on a simulated bus. Needs the
+# Rust beam model for the host (once: rustup target add x86_64-pc-windows-gnu). See host/host_cost.c.
 RUST_LIB = build/rust/x86_64-pc-windows-gnu/release/libvectrex_draw_cabi.a
 $(RUST_LIB):
 	cd $(UVMC2_KIT)/sdk/vectrex-draw/cabi && cargo build --release --target x86_64-pc-windows-gnu --target-dir $(abspath build/rust)
 
-# uvm2_draw.c liest im Einzelkern-Pfad das Zeitregister des Chips (0x400B000C); am PC ersetzt eine Kopie das durch uvm2_now_us().
+# uvm2_draw.c reads the chip's timer register (0x400B000C) in the single-core path; on the PC a copy replaces that with uvm2_now_us().
 build/uvm2_draw_bench.c: $(UVM2_SDK)/uvm2_draw.c
 	mkdir -p build
 	sed 's/\*(volatile uint32_t \*)0x400B000Cu/uvm2_now_us()/' $< > $@
@@ -70,29 +70,29 @@ UVM2_CFLAGS  = -mthumb -mcpu=cortex-m33 -mfloat-abi=soft -ffreestanding -O2 -std
                -ffunction-sections -fdata-sections -DVPY_RP2350 -DROMZIP_NO_STDIO \
                $(INCS) -I$(UVM2_SDK) $(DEBUG_DEFS) $(EXTRA_DEFS)
 
-# Das PSRAM (8 MB) muss an sein: dort landen beim Start die ROM-Zips (src/vx/plat.c, vx_big_buffer).
+# The PSRAM (8 MB) has to be on: the ROM zips land there at start-up (src/vx/plat.c, vx_big_buffer).
 UVM2_PSRAM_START = 1
 
-# RAM (das Image liegt ganz im SRAM, rund 500 KB): Puffer des Kits, die hier nichts tun:
-#  - der Romset-Puffer des Kits (dieses Spiel liest seine Zips selbst ins PSRAM, src/vx/romload.c): auf 256 Byte;
-#  - der Strichpuffer von libvpy (nur fuer die Fehlermeldung ohne ROMs): 64 Striche.
+# RAM (the image lies entirely in SRAM, about 500 KB): buffers of the kit that do nothing here:
+#  - the kit's romset buffer (this game reads its zips into PSRAM itself, src/vx/romload.c): to 256 bytes;
+#  - the stroke buffer of libvpy (only for the error message without ROMs): 64 strokes.
 UVM2_CFLAGS += -DUVM2_ROMZIP_MAX=256u -DVPY_SB_MAX=64
 
-# Die Kommandoliste: 2 Puffer je Kapazitaet * 3 Byte. Gemessen (make cost, Profil ARCADE): bis 20931 Befehle im Bild
-# (Anleitungsseite ungekuerzt, rund 1650 Striche); im Spiel hoechstens rund 14500, BALANCED unter 10000. Seit dem Ton
-# (2026-10-14) 16384 statt 20480, sonst passt das Image nicht; seit dem Strichpuffer (24 KB, render.c sb_flush) 12288. Mehr als passt, laesst der Renderer weg (src/vx/render.c, vx_rstats.list_full),
-# statt dass das SDK mitten im Strich abschneidet (uvm2_stats.dropped muss 0 bleiben).
+# The command list: 2 buffers of capacity * 3 bytes. Measured (make cost, profile ARCADE): up to 20931 commands in a
+# frame (instruction page unshortened, about 1650 strokes); in the game at most about 14500, BALANCED under 10000. Since
+# the sound (2026-10-14) 16384 instead of 20480, otherwise the image does not fit; since the stroke buffer (24 KB,
+# render.c sb_flush) 12288. More than fits is left out by the renderer (src/vx/render.c, vx_rstats.list_full),
+# instead of the SDK cutting off in the middle of a stroke (uvm2_stats.dropped must stay 0).
 UVM2_CMD_CAPACITY = 12288
 UVM2_PIO_STREAM ?= 1
 UVM2_HZ ?= 50
 
 include $(UVM2_SDK)/uvm2.mk
 
-# DIE SD-KARTE, fertig zum Kopieren: build_uvm2/sd/ enthaelt das Image unter seinem Namen fuer das Menue der UVMC2.
-# Die ROMs (roms/starwars.zip aus dem eigenen MAME-Satz) legt man selbst dazu.
-# DIE SD-KARTE IST EIN ORDNER: ../sdcard/ (Vorgabe des Besitzers 2026-10-15: nur EIN Ort). Dort liegen roms/,
-# config/ und die beiden Images: das normale (Kern mit dem Takt, den die Firmware laesst, 150 MHz) und eines mit
-# 300 MHz (UVM2_SYS_MHZ, im Kit "auf einer Konsole erprobt, freiwillig"). Den Ordner ganz auf die Karte kopieren.
+# THE SD CARD IS A FOLDER: ../sdcard/ (owner's requirement 2026-10-15: only ONE place). There lie roms/, config/
+# and the two images: the normal one (core at the clock the firmware leaves, 150 MHz) and one with 300 MHz
+# (UVM2_SYS_MHZ, in the kit "tried on one console, optional"). Copy the whole folder onto the card.
+# The ROMs (roms/starwars.zip from the owner's MAME set) are added by hand.
 SD_DIR  = ../sdcard
 SD_NAME = Star Wars
 sd: uvm2
@@ -100,7 +100,7 @@ sd: uvm2
 	mkdir -p "$(SD_DIR)/roms" "$(SD_DIR)/config"
 	cp build_uvm2/$(UVM2_NAME).um2 "$(SD_DIR)/$(SD_NAME).um2"
 	cp build_uvm2_300/$(UVM2_NAME).um2 "$(SD_DIR)/$(SD_NAME) 300.um2"
-	@echo "=== SD-Karte: $(SD_DIR)/ (den ganzen Ordner auf die Karte; roms/starwars.zip aus dem eigenen MAME-Satz) ==="
+	@echo "=== SD card: $(SD_DIR)/ (copy the whole folder onto the card; roms/starwars.zip from the owner's MAME set) ==="
 
 clean:
 	rm -rf build build_uvm2 build_uvm2_300

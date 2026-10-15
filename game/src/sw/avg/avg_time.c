@@ -1,4 +1,4 @@
-/* avg_time.c - die Zeichenzeit des AVG (aus Star Wars Enhanced src/avg/avg.c, unveraendert). */
+/* avg_time.c - the drawing time of the AVG (from Star Wars Enhanced src/avg/avg.c, unchanged). */
 #include "avg/avg.h"
 
 #define DEFAULT_MAX_INSTRUCTIONS 50000

@@ -1,16 +1,16 @@
-/* avg.h - was der Spielkern vom Vektorgenerator braucht (Vectrex-Port).
+/* avg.h - what the game core needs from the vector generator (Vectrex port).
  *
- * Im Original-Projekt (Star Wars Enhanced, src/avg/avg.h) steht hier der ganze
- * AVG-Interpreter mit Gleitkomma-Linien fuer den Pi. Der Vectrex-Port zeichnet
- * die Displayliste mit einem eigenen, ganzzahligen Interpreter (src/vx/render.c);
- * vom alten Kopf bleiben nur die Notiz je VG-Wort (sw_machine.vgnote) und die
- * Zeichenzeit des Automaten (fuer steady_frames = 0, Tempo wie der 6809).
+ * In the original project (Star Wars Enhanced, src/avg/avg.h) this is the whole
+ * AVG interpreter with floating-point lines for the Pi. The Vectrex port draws
+ * the display list with its own integer interpreter (src/vx/render.c); of the old
+ * header only the note per VG word (sw_machine.vgnote) and the drawing time of the
+ * arcade machine remain (for steady_frames = 0, pace like the 6809).
  *
- * Befehlssatz (WSVGMC.MAC, 16-Bit-Woerter, big-endian):
- *   000 VCTR  zwei Woerter: DY (13 Bit), dann ZZ<<13 | DX (13 Bit)
+ * Instruction set (WSVGMC.MAC, 16-bit words, big-endian):
+ *   000 VCTR  two words: DY (13 bits), then ZZ<<13 | DX (13 bits)
  *   001 HALT
- *   010 SVEC  ein Wort: DY/2 in Bit 12-8, ZZ in 7-5, DX/2 in 4-0
- *   011 COLOR (Bit 12 = 0: Farbe 10-8, FUZZ 11, Intensitaet 7-0) / SCAL (Bit 12 = 1)
+ *   010 SVEC  one word: DY/2 in bits 12-8, ZZ in 7-5, DX/2 in 4-0
+ *   011 COLOR (bit 12 = 0: colour 10-8, FUZZ 11, intensity 7-0) / SCAL (bit 12 = 1)
  *   100 CNTR  101 JSRL  110 RTSL  111 JMPL
  */
 #ifndef SWE_AVG_H
@@ -18,11 +18,10 @@
 
 #include <stdint.h>
 
-#define SW_AVG_SPACE_SIZE 0x4000   /* VG-Adressraum: RAM 0000-2FFF, ROM 3000-3FFF */
+#define SW_AVG_SPACE_SIZE 0x4000   /* VG address space: RAM 0000-2FFF, ROM 3000-3FFF */
 
-/* Eine Notiz neben einem Wort des VG-RAM (sw_machine.vgnote). Der Vectrex-Port
- * fuehrt sie nur noch in einem Eintrag mit (SW_NO_VGNOTES), die Routinen des
- * Spiels schreiben sie unveraendert. */
+/* A note next to a word of VG RAM (sw_machine.vgnote). The Vectrex port only keeps
+ * it in a single entry (SW_NO_VGNOTES), the game's routines write it unchanged. */
 typedef struct sw_avg_note {
     uint16_t w;
     uint16_t inst;
@@ -33,9 +32,9 @@ typedef struct sw_avg_note {
     int16_t  v[3];
 } sw_avg_note;
 
-/* Wie lange die Platine an der Liste ab Byteadresse start zeichnet, in Takten
- * der 12,096-MHz-Haupttaktes (nach MAMEs avgdvg.cpp, BSD-3-Clause, Mathis
- * Rosenhauer). Nur fuer steady_frames = 0. */
+/* How long the board draws the list from byte address start, in cycles of the
+ * 12.096 MHz master clock (after MAME's avgdvg.cpp, BSD-3-Clause, Mathis
+ * Rosenhauer). Only for steady_frames = 0. */
 uint32_t sw_avg_cycles(const uint8_t *vgram, const uint8_t *vrom, uint16_t start);
 
 #endif

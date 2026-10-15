@@ -13,27 +13,28 @@
  * sets work too (starwar1.zip, math box PROMs dumped with other upper
  * bits, no AVG state PROM).
  */
-/* (Vectrex-Port: aus Star Wars Enhanced src/rom/romset.h, Struktur verkleinert.) */
+/* (Vectrex port: from Star Wars Enhanced src/rom/romset.h, structure reduced.) */
 #ifndef SWE_ROMSET_H
 #define SWE_ROMSET_H
 
 #include <stdint.h>
 
-/* VECTREX-PORT: Das Image der UVMC2 liegt ganz im SRAM (rund 500 KB fuer Code und
- * Daten). Der Pi-Port hielt den ganzen Adressraum der Haupt-CPU ab 0 (72 KB, davon
- * 24 KB unbenutzt unter 0x6000), dazu Sound-ROMs und PROMs. Hier nur, was das
- * Spielprogramm in C liest: Programm-ROM ab 0x6000 (Seite 1 von ROM 0 bei 0x10000)
- * und das Vektor-ROM, dazu die beiden Sound-ROMs (Soundprogramm in C, Sprache). Zugriff ueber SW_ROMB, nie ueber main[] direkt. Laden:
- * src/vx/romload.c (CRC wie im Pi-Port). */
+/* VECTREX PORT: the UVMC2 image lies entirely in SRAM (about 500 KB for code and
+ * data). The Pi port held the whole address space of the main CPU from 0 (72 KB, of
+ * which 24 KB unused below 0x6000), plus sound ROMs and PROMs. Here only what the
+ * game program in C reads: program ROM from 0x6000 (page 1 of ROM 0 at 0x10000)
+ * and the vector ROM, plus the two sound ROMs (sound program in C, speech). Access
+ * through SW_ROMB, never through main[] directly. Loading: src/vx/romload.c (CRC as
+ * in the Pi port). */
 #define SW_ROM_BASE 0x6000u
 typedef struct sw_romset {
     uint8_t main[0x12000 - SW_ROM_BASE]; /* 6000-FFFF; 0x10000-0x11FFF = ROM 0 page 1 */
     uint8_t vrom[0x1000];    /* vector ROM, at 0x3000 in the main space */
-    uint8_t sound[0x4000];   /* (Vectrex-Port) sound ROMs 107 and 208: 4000-7FFF of the sound CPU, mirrored at C000 */
+    uint8_t sound[0x4000];   /* (Vectrex port) sound ROMs 107 and 208: 4000-7FFF of the sound CPU, mirrored at C000 */
     uint32_t found;          /* bit per entry of the ROM table */
 } sw_romset;
 
-/* Ein Byte des Programm-ROMs nach Adresse (0x6000..0x11FFF). */
+/* A byte of the program ROM by address (0x6000..0x11FFF). */
 #define SW_ROMB(rs, a) ((rs)->main[(uint32_t)(a) - SW_ROM_BASE])
 
 #endif

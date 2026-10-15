@@ -124,8 +124,8 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
 - **Rampen mit Luecken (v_directGapped) fuer Text gemessen und verworfen**: Waagrechte/senkrechte Segmente zu
   Rampen mit Luecken zusammengefasst: 72k statt 44k Zyklen auf der Highscore-Seite; der Strahl muss die Luecken
   durchfahren, und schon eine einzelne Luecken-Rampe kostet ~290 Zyklen gegen ~80 fuer einen normalen Strich.
-- VERTICAL: size 25333 x 19000 (Hoehe 19000 fuellt), VISIBLE WIDTH 16500, Anzeigen quer auf 62 %. Seiten: Abbildung
-  unverzerrt auf VISIBLE WIDTH verkleinert (s_fit in render.c); Flug: Phasen 1D..3A und DX1..DX3.
+- VERTICAL: siehe "Ganzer Schirm" unten (vierter Durchgang); Flug: Phasen 1D..3A und DX1..DX3, alles andere
+  ist eine Seite (s_fit, nur noch fuer VISIBLE WIDTH von Bedeutung).
 - Ton: sw/sound (aus dem Pi-Port, ganzzahlig, ohne 6809), 32 kHz, je Interrupt 6144 Takte der Platine; POKEY mit
   bitgepacktem 17-Bit-Zaehler, Resten statt 64-Bit-Modulo, stumme Kanaele in einem Schritt (am PC: Ton kostet
   ~260 ms je 180 s Spiel). Pegel 3x MAME-Mischung.
@@ -187,3 +187,38 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
 - **Schild als Striche** (shield_bars in render.c): S.GAS Striche von 700 Einheiten, 450 auseinander, oben in der
   Mitte auf der Hoehe der Punkteanzeige (Umgrenzung des SCORE-Tags im vorigen Bild); Titel, Balken und Ziffer
   des Automaten weg, SHIELDS GONE bleibt.
+
+## Vierter Durchgang (2026-10-15): VERTICAL auf dem ganzen Schirm, Kommentare Englisch
+
+- **Vorgabe**: "Stell dir vor, wir wuerden 1983 das Spiel auf Vectrex portieren, muessen aber den Vectrex-Schirm
+  benutzen: nichts abschneiden, die einzelnen Objekte an den Schirm anpassen, das Gameplay bleibt gleich, aber
+  auf dem gesamten Schirm." Das 4:3-Bild auf der Breite (dritter Durchgang) nutzte nur 12375 von rund 20500
+  Einheiten Hoehe; Fadenkreuz und Kanonen wirkten abgeschnitten.
+- **Zwei Abbildungen** (render.c, Kopf, map_pos/map_obj): POSITIONEN fuellen den Schirm, x auf size_x
+  (16500), y auf size_y (19500, von +-20500 gemessen im Kit, docs/08/12); FORMEN behalten die Proportionen des
+  Automaten (y-Massstab 3/4 der Breite, ky0). Jedes Objekt (OBJECT, SHOT, XPLD, SITE, PLANE, DSTAR, COUNT,
+  MESS, HISCORE, ALPHABET, BANNER, SCORE) wird um seinen Anker mit der Formabbildung gezeichnet, nur der Anker
+  nimmt die gestreckte Position: Objekte sind unverzerrt, nur anders verteilt. Linien ueber das Bild (TRENCH,
+  PANEL, STAR, LASER) nehmen die Positionsabbildung an jedem Punkt: der Graben wird hoeher, die Catwalks mit
+  ihm (sie haengen an den Waenden). Mit size_y = 3/4 size_x (HORIZONTAL) fallen beide zusammen: das reine
+  Automatenbild, dort aendert sich nichts.
+- **Anker** = Mitte der Umgrenzung des Tags in DIESEM Bild (bt_ent.bx*, in x256/4). Darum bildet der
+  Strichpuffer erst in sb_flush ab (die Striche liegen bis dahin in Automatenkoordinaten, x256/4, int16); vorher
+  wurde beim Sammeln abgebildet. Ausnahmen: PLANE (Nase, Kanonen) ankert am Punkt der Umgrenzung, der der
+  Bildmitte am naechsten liegt - die Spitze, wo der Laser (eine Linie, Positionsabbildung) beginnt; so passen
+  Laser und Kanone exakt. Das Fadenkreuz bei der Initialeneingabe ankert mit dem Buchstabenrahmen (ALPHABET),
+  damit es ueber seinem Buchstaben bleibt. Der Lauftext (SPMESS) ankert fest in der Bildmitte: seine
+  Perspektive ist fuer das 4:3-Fenster gesetzt, ueber die ganze Hoehe gestreut standen die Zeilen zu weit
+  auseinander (geprueft 2026-10-15).
+- Gameplay: die Abbildung ist eine Bijektion; Fadenkreuz und Gegner ankern beide dort, wo sie stehen, also
+  bleibt das Fadenkreuz ueber dem Ziel. Bei grossen Objekten (Todesstern im Anflug) weicht ein Punkt abseits der
+  Mitte um (ky - ky0) * Abstand ab; dort wird nicht gezielt.
+- Entry-Transformation und Schildstriche nutzen jetzt die Umgrenzung dieses Bildes (keine Verzoegerung mehr);
+  Tiefe (ext) wird am Bildende aus der x256-Umgrenzung mit kx/ky0 berechnet. Punkte: Erkennung in x256
+  (DOT_LEN/kx), Verlaengerung nach der Abbildung.
+- Kosten (host_cost, BALANCED): praktisch unveraendert (Weltraum 21,7k, Oberflaeche 19,8k, Graben Welle 1 27,5k
+  Mittel / 48k Max, Highscores 43,7k, Anleitung 22,4k / 54,9k Max; 3A-3C sind der Tod im Graben, 36k).
+  cfgver 3: alte Dateien bekommen die neue VERTICAL-Lage (hud_y 0).
+- **Kommentare im Quelltext auf Englisch** (Vorgabe des Besitzers 2026-10-15), per Skript geprueft, dass sich
+  dabei nur Kommentare aenderten (Code ohne Kommentare gehasht, vorher/nachher gleich; Ausnahme die fuenf
+  Dateien des Layouts). Doku und Commits bleiben Deutsch.

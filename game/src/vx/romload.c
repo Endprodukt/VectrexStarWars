@@ -1,15 +1,15 @@
-/* romload.c - die ROMs des Automaten aus dem eigenen MAME-Satz auf der SD-Karte.
+/* romload.c - the arcade ROMs from the owner's MAME set on the SD card.
  *
- * Gesucht wird in roms/starwars1.zip, roms/starwars.zip und roms/starwar1.zip (in
- * dieser Reihenfolge, bis alles da ist). Erkannt wird jede Datei an CRC und Groesse,
- * wie im Pi-Port (Star Wars Enhanced src/rom/romset.c): Namen und Aufteilung auf die
- * Zips spielen keine Rolle, ein gemischter MAME-Satz (starwars.zip mit
- * starwars1/136021.114.1f darin) geht ebenso wie ein geteilter.
+ * Searched are roms/starwars1.zip, roms/starwars.zip and roms/starwar1.zip (in
+ * that order, until everything is there). Every file is recognised by CRC and size,
+ * as in the Pi port (Star Wars Enhanced src/rom/romset.c): names and the split
+ * across zips do not matter, a merged MAME set (starwars.zip with
+ * starwars1/136021.114.1f inside) works as well as a split one.
  *
- * Gebraucht werden die Programm-ROMs, das Vektor-ROM und die Sound-ROMs (Tabellen,
- * Musik, Sprachdaten des Soundprogramms in C): das Spiel laeuft in C, die Math Box ist
- * C-Code aus dem veroeffentlichten Mikrocode.
- * Entpackt wird mit junzip/puff aus dem Kit (third_party/aae), aus dem Speicher.
+ * Needed are the program ROMs, the vector ROM and the sound ROMs (tables, music,
+ * speech data of the sound program in C): the game runs in C, the Math Box is
+ * C code from the published microcode.
+ * Unpacking uses junzip/puff from the kit (third_party/aae), from memory.
  */
 #include "vx.h"
 
@@ -20,15 +20,15 @@
 enum dest { D_MAIN0, D_MAIN, D_VROM, D_SOUND };
 
 typedef struct rom_entry {
-    const char *name;     /* MAMEs Name, nur fuer Meldungen */
+    const char *name;     /* MAME's name, only for messages */
     uint32_t    crc;
     uint32_t    size;
     enum dest   dest;
     uint32_t    offset;
 } rom_entry;
 
-/* MAME "starwars1" (src/mame/atari/starwars.cpp), die Programm-ROMs vom 22. Juni
- * 1983, gegen die der C-Port Frame fuer Frame geprueft ist. */
+/* MAME "starwars1" (src/mame/atari/starwars.cpp), the program ROMs of 22 June
+ * 1983, against which the C port is verified frame by frame. */
 static const rom_entry ROMS[] = {
     { "136021-114.1F",  0xe75ff867, 0x4000, D_MAIN0, 0x6000 },
     { "136021.102.1HJ", 0xf725e344, 0x2000, D_MAIN,  0x8000 },
@@ -43,9 +43,9 @@ static const rom_entry ROMS[] = {
 #define ALL_FOUND ((1u << NROMS) - 1u)
 
 static const char *const ZIPS[] = { "roms/starwars1.zip", "roms/starwars.zip", "roms/starwar1.zip" };
-#define ZIP_MAX 0x40000u     /* 256 KB: ein gemischter MAME-Satz hat rund 60 KB */
+#define ZIP_MAX 0x40000u     /* 256 KB: a merged MAME set is about 60 KB */
 
-/* ── ein Zip im Speicher als JZFile ─────────────────────────────────────── */
+/* ── a zip in memory as a JZFile ─────────────────────────────────────────── */
 typedef struct memzip {
     JZFile         h;
     const uint8_t *base;
@@ -91,12 +91,12 @@ static uint32_t crc32_of(const uint8_t *p, uint32_t n)
     return ~c;
 }
 
-/* Eine gefundene Datei an ihren Platz. */
+/* A found file to its place. */
 static void place(sw_romset *rs, int i, const uint8_t *data)
 {
     const rom_entry *e = &ROMS[i];
     switch (e->dest) {
-    case D_MAIN0:   /* 16 KB: Seite 0 bei 0x6000, Seite 1 umschaltbar bei 0x10000 */
+    case D_MAIN0:   /* 16 KB: page 0 at 0x6000, page 1 bank-switched at 0x10000 */
         memcpy(&SW_ROMB(rs, 0x6000), data, 0x2000);
         memcpy(&SW_ROMB(rs, 0x10000), data + 0x2000, 0x2000);
         break;
@@ -115,7 +115,7 @@ static void place(sw_romset *rs, int i, const uint8_t *data)
 
 typedef struct scan {
     sw_romset *rs;
-    int        want[16];     /* je Eintrag des Verzeichnisses: welcher ROM, -1 keiner */
+    int        want[16];     /* per directory entry: which ROM, -1 none */
     uint32_t   offset[16];
     int        n;
 } scan;
@@ -132,10 +132,10 @@ static int on_entry(JZFile *zip, int idx, JZFileHeader *h, char *name, void *use
             break;
         }
     }
-    return 1;   /* weiter */
+    return 1;   /* continue */
 }
 
-#define FILE_MAX 0x4000u   /* eine entpackte Datei (die groesste hat 16 KB); liegt hinter dem Zip im selben Puffer */
+#define FILE_MAX 0x4000u   /* one unpacked file (the largest has 16 KB); lies behind the zip in the same buffer */
 
 static void scan_zip(sw_romset *rs, const uint8_t *zipdata, uint32_t len, uint8_t *s_file)
 {
@@ -160,7 +160,7 @@ static void scan_zip(sw_romset *rs, const uint8_t *zipdata, uint32_t len, uint8_
         if (lh.uncompressedSize > FILE_MAX) continue;
         if (jzReadData(&z.h, &lh, s_file) != Z_OK) continue;
         const rom_entry *e = &ROMS[s.want[k]];
-        if (crc32_of(s_file, lh.uncompressedSize) != e->crc) continue;   /* entpackt, aber falsch */
+        if (crc32_of(s_file, lh.uncompressedSize) != e->crc) continue;   /* unpacked, but wrong */
         place(rs, s.want[k], s_file);
     }
 }
@@ -181,8 +181,8 @@ int vx_rom_load(sw_romset *rs, char *msg, int msgsize)
         scan_zip(rs, buf, n, buf + ZIP_MAX);
     }
     if (rs->found == ALL_FOUND) { msg[0] = 0; return 0; }
-    /* Was fehlt, mit Namen: ein unvollstaendiger Satz und ein fehlender werden
-     * verschieden behoben. */
+    /* What is missing, by name: an incomplete set and a missing one are fixed
+     * differently. */
     int p = 0;
     const char *head = read_any ? "MISSING " : "NO ROMS/STARWARS.ZIP ";
     for (const char *c = head; *c && p < msgsize - 1; c++) msg[p++] = *c;

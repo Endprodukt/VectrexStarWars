@@ -118,9 +118,9 @@ static void gsvnew(sw_machine *m)
 /* VWGAS: the shield gauge, or SHIELD GONE */
 void sw_vwgas(sw_machine *m)
 {
-    /* (Vectrex-Port: drei Tags statt einem, damit der Renderer die Anzeige als Zahl
-     * zeigen kann: 3 Titel und Balken, 4 die Ziffer, 5 SHIELDS GONE. Nur Tags, das
-     * Spiel rechnet unveraendert.) */
+    /* (Vectrex port: three tags instead of one, so that the renderer can show the gauge
+     * as a number: 3 title and bar, 4 the digit, 5 SHIELDS GONE. Tags only, the game
+     * computes unchanged.) */
     TAG(SW_TAG_SCORE, 3);
     if (R8(SW_GS_HIT) == 0 && (int8_t)R8(SW_S_GAS) <= 0) {     /* ?FINISHED HANDLING HIT? ?AND NO GAS LEFT? */
         TAG(SW_TAG_SCORE, 5);
@@ -135,7 +135,7 @@ void sw_vwgas(sw_machine *m)
     VG(0);
     if (R8(SW_GS_HIT) != 0) gsvnew(m);      /* ?ARE WE ANIMATING A HIT? THEN VIEW OUR NEW DISPLAY */
     else gsvall(m);                         /* ELSE LOOK AT OLD ONE */
-    TAG(SW_TAG_SCORE, 4);                   /* (Vectrex-Port: die Ziffer) */
+    TAG(SW_TAG_SCORE, 4);                   /* (Vectrex port: the digit) */
     VG((-4 * SW_VGSC / 2) & 0x1fff);        /* DOWN 4/2 OF NUMERAL */
     VG((-1 * SW_VGSCW / 2) & 0x1fff);       /* LEFT ONE HALF NUMERAL */
     if ((int8_t)R8(SW_GS_HIT) > 0) VG(SW_VJFLS);    /* ?CURRENTLY REDRAWING? THEN FLASH NEW NUMBER */

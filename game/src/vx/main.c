@@ -1,18 +1,17 @@
-/* main.c - Star Wars auf dem Vectrex: die Hauptschleife.
+/* main.c - Star Wars on the Vectrex: the main loop.
  *
- * Je Bild des Vectrex (50 Hz):
- *   1. Knoepfe und Knueppel lesen (zwischen den Bildern, wie das SDK es verlangt);
- *   2. so viele 246-Hz-Interrupts des Spiels laufen lassen, wie seit dem letzten Bild
- *      Echtzeit vergangen ist (Haupttakt 12,096 MHz, 49152 Takte je Interrupt); der
- *      Interrupt ruft die Hauptschleife des Spiels, die im festen Takt ihrer Phase
- *      eine Runde rechnet (steady_frames, sw/game/pace.c) und eine neue
- *      Displayliste schreibt;
- *   3. die Displayliste zeichnen (render.c), die gerade gezeigt wird;
- *   4. v_WaitRecal: das SDK gibt die Kommandoliste an Kern 1, der sie ausgibt,
- *      waehrend Kern 0 hier das naechste Bild rechnet.
- * Das Bild des Vectrex wird damit 50-mal je Sekunde neu gezeichnet, auch wenn das
- * Spiel nur 13 bis 20 Runden je Sekunde rechnet: kein Flackern, solange die Liste ins
- * Budget passt (render.c, Einstellung budget).
+ * Per Vectrex frame (50 Hz):
+ *   1. read buttons and stick (between frames, as the SDK requires);
+ *   2. run as many of the game's 246 Hz interrupts as real time has passed since
+ *      the last frame (master clock 12.096 MHz, 49152 cycles per interrupt); the
+ *      interrupt calls the game's main loop, which computes one round at the fixed
+ *      pace of its phase (steady_frames, sw/game/pace.c) and writes a new display list;
+ *   3. draw the display list currently being shown (render.c);
+ *   4. v_WaitRecal: the SDK hands the command list to core 1, which outputs it
+ *      while core 0 computes the next frame here.
+ * The Vectrex picture is thus redrawn 50 times per second even though the game only
+ * computes 13 to 20 rounds per second: no flicker as long as the list fits the
+ * budget (render.c, setting budget).
  */
 #include "vx.h"
 
@@ -27,22 +26,22 @@ int vx_input_cal_dirty(void);
 
 static sw_romset  s_rom;
 static sw_machine s_m;
-static sw_sndboard s_snd;          /* die Soundplatine: Soundprogramm in C, POKEYs, Sprachchip */
-static int s_audio;                /* 1: es gibt einen Ausgang */
+static sw_sndboard s_snd;          /* the sound board: sound program in C, POKEYs, speech chip */
+static int s_audio;                /* 1: there is an output */
 
-/* sw_machine.sound_wait: das Spiel wartet, bis die Platine ein Byte genommen hat. */
+/* sw_machine.sound_wait: the game waits until the board has taken a byte. */
 static void on_sound_wait(void *u, int cycles)
 {
     (void)u;
     sw_sndboard_run(&s_snd, cycles);
 }
 
-/* Den Ton dieses Bildes an den Ausgang (die Platine lief mit den Interrupts mit). */
+/* This frame's sound to the output (the board ran along with the interrupts). */
 static void audio_frame(void)
 {
     int16_t buf[256];
-    /* SOUND OFF haelt die Platine an (spart Rechenzeit auf Kern 0); das Spiel schickt seine
-     * Anforderungen dann ins Leere, wie ohne Soundplatine. */
+    /* SOUND OFF halts the board (saves CPU time on core 0); the game then sends its
+     * requests into the void, as without a sound board. */
     s_snd.volume = vx_set.volume;
     s_m.sound_board = vx_set.sound != 0;
     int space = s_audio ? vx_audio_space() : 0;
@@ -56,24 +55,24 @@ static void audio_frame(void)
         vx_audio_write(buf, n);
         space -= n;
     }
-    /* was der Ausgang nicht wollte, ist zu alt: nicht aufstauen */
+    /* what the output did not want is too old: do not let it pile up */
     while (sw_sndboard_avail(&s_snd) > SW_SOUND_RING / 2) sw_sndboard_read(&s_snd, buf, 256);
 }
 
-#define CYCLES_PER_MS 12096u     /* Haupttakt des Automaten je Millisekunde */
-#define MAX_CATCHUP_MS 250u      /* mehr Rueckstand (Kartenzugriff, Menue) wird verworfen, nicht nachgeholt */
+#define CYCLES_PER_MS 12096u     /* arcade master clock per millisecond */
+#define MAX_CATCHUP_MS 250u      /* more backlog than this (card access, menu) is dropped, not caught up */
 
 static uint32_t s_last_ms, s_acc;
 
-/* Die ROMs fehlen: das sagen, mit dem, was fehlt (die Schrift des Automaten gibt es
- * dann nicht, also die von libvpy). */
+/* The ROMs are missing: say so, with what is missing (the arcade font is not available
+ * then, so use the libvpy one). */
 static void rom_error(const char *msg)
 {
     for (;;) {
         vpy_set_text_size(6);
         vpy_print_text(-110, 60, "STAR WARS");
         vpy_print_text(-110, 30, "ROMS NOT FOUND");
-        /* in Zeilen zu 18 Zeichen */
+        /* in lines of 18 characters */
         char line[19];
         int y = 0;
         const char *p = msg;
@@ -88,7 +87,7 @@ static void rom_error(const char *msg)
     }
 }
 
-/* Attract-Modus (Banner bis Highscores): niemand spielt, der Knueppel darf lernen. */
+/* Attract mode (banner through high scores): nobody is playing, the stick may learn. */
 static int in_attract(const sw_machine *m)
 {
     uint8_t ph = RAM8((sw_machine *)m, SW_PHASE);
@@ -110,9 +109,9 @@ static void run_time(uint32_t now)
     }
 }
 
-/* Muenzen gibt es keine: COIN VALUE steht immer auf FREE PLAY (Option 0, Wert 0).
- * Gesetzt, sobald das Spiel sein NOVRAM gelesen hat (EEINIT im ersten Bild; vorher
- * ueberschriebe es den Wert). */
+/* There are no coins: COIN VALUE is always FREE PLAY (option 0, value 0).
+ * Set once the game has read its NOVRAM (EEINIT in the first frame; before that
+ * it would overwrite the value). */
 static void keep_free_play(void)
 {
     int max;
@@ -137,7 +136,7 @@ int main(void)
 
     sw_machine_init(&s_m, &s_rom);
     vx_nvram_load(&s_m);
-    s_m.yoke_exact = 1;                      /* wie yoke_autocenter im Enhanced-Build */
+    s_m.yoke_exact = 1;                      /* like yoke_autocenter in the Enhanced build */
     s_m.steady = (uint8_t)vx_set.pace;
     sw_sndboard_init(&s_snd, &s_m);
     sw_reset(&s_m);
@@ -148,16 +147,16 @@ int main(void)
     s_last_ms = vx_now_ms();
     uint32_t hz = (uint32_t)vx_set.hz, slow = 0;
     for (;;) {
-        /* Menue: im Attract mit Knopf 1 (der dort dann kein Spiel startet; das tun 2 bis 4),
-         * jederzeit mit 3+4 zusammen (Vorgabe des Besitzers 2026-10-14). */
+        /* Menu: in attract mode with button 1 (which then does not start a game; 2 to 4 do),
+         * at any time with 3+4 together (owner's requirement 2026-10-14). */
         const int attract = in_attract(&s_m) && !vx_menu_active();
         vx_input_frame(attract, attract ? 0x0e : 0x0f);
         if (!vx_menu_active() && (vx_input_menu_combo() || (attract && (vx_in.pressed & 1)))) vx_menu_open(&s_m);
 
         if (vx_menu_active()) {
             vx_menu_frame(&s_m);
-            if (!vx_menu_active()) vx_input_hold();   /* der schliessende Knopf startet kein Spiel */
-            s_last_ms = vx_now_ms();          /* das Spiel steht, solange das Menue offen ist */
+            if (!vx_menu_active()) vx_input_hold();   /* the closing button does not start a game */
+            s_last_ms = vx_now_ms();          /* the game stands still while the menu is open */
             if ((uint32_t)vx_set.hz != hz) { hz = (uint32_t)vx_set.hz; v_setRefresh(vx_set.hz); }
         } else {
             run_time(vx_now_ms());
@@ -166,7 +165,7 @@ int main(void)
         }
 
         keep_free_play();
-        /* Schreiben auf die Karte nur, wenn niemand spielt (das Bild steht dabei kurz). */
+        /* Writing to the card only while nobody plays (the picture stalls briefly). */
         if (++slow >= 50) {
             slow = 0;
             if (in_attract(&s_m) && !vx_menu_active()) {
@@ -175,7 +174,7 @@ int main(void)
             }
         }
 #ifdef SW_HOST
-        {   /* Messhilfen am PC (host/host_plat.c): Phase des Bildes, Striche je Tag */
+        {   /* measurement aids on the PC (host/host_plat.c): phase of the frame, strokes per tag */
             extern void vx_host_frame(const sw_machine *m, int menu);
             vx_host_frame(&s_m, vx_menu_active());
         }

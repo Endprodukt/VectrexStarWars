@@ -1,5 +1,5 @@
-/* plat.c - SD-Karte, Zeit und PSRAM auf der UVMC2. Am PC stellt host/host_plat.c
- * dieselben Funktionen ueber stdio bereit. */
+/* plat.c - SD card, time and PSRAM on the UVMC2. On the PC host/host_plat.c
+ * provides the same functions via stdio. */
 #include "vx.h"
 
 #include <vectrex/vectrexInterface.h>
@@ -10,10 +10,10 @@
 #include "uvm2_psram.h"
 #include "uvm2_sd.h"
 
-extern int uvm2_psram_ready;   /* uvm2_pico_main.c: 1 = das PSRAM antwortete */
+extern int uvm2_psram_ready;   /* uvm2_pico_main.c: 1 = the PSRAM answered */
 
-/* v_millis gibt es auf der .um2 nicht; TIMER0 zaehlt Mikrosekunden (laeuft nach
- * 71 Minuten ueber, darum die Millisekunden selbst fortgezaehlt). */
+/* v_millis does not exist on the .um2; TIMER0 counts microseconds (wraps after
+ * 71 minutes, hence the milliseconds are accumulated here). */
 uint32_t vx_now_ms(void)
 {
     static uint32_t last_us, ms, rest_us;
@@ -27,8 +27,8 @@ uint32_t vx_now_ms(void)
 
 uint32_t vx_file_read(const char *path, uint8_t *dst, uint32_t max)
 {
-    /* uvm2_sd_read_from: weniger als max ist kein Fehler (eine NOVRAM-Datei hat
-     * genau 256 Byte, die Einstellungen sind kuerzer als der Puffer). */
+    /* uvm2_sd_read_from: fewer than max is not an error (a NOVRAM file has exactly
+     * 256 bytes, the settings are shorter than the buffer). */
     return uvm2_sd_read_from(path, dst, max, 0);
 }
 
@@ -37,10 +37,10 @@ int vx_file_write(const char *path, const uint8_t *src, uint32_t n)
     return uvm2_sd_write(path, src, n);
 }
 
-/* Die ROM-Zips werden nur beim Start gelesen: ins PSRAM, ueber den UNGECACHTEN
- * Alias (uvm2_romzip.c: ueber das normale Fenster geschrieben kommen die Daten
- * verfaelscht zurueck). 6 MB hinein, fern der Kommandoliste (0) und des Kit-Romsets
- * (4 MB). Ohne PSRAM: NULL, der ROM-Lader meldet das. */
+/* The ROM zips are read only at start-up: into PSRAM, through the UNCACHED alias
+ * (uvm2_romzip.c: written through the normal window the data comes back
+ * corrupted). 6 MB in, away from the command list (0) and the kit's romset
+ * (4 MB). Without PSRAM: NULL, the ROM loader reports it. */
 uint8_t *vx_big_buffer(uint32_t bytes)
 {
     if (uvm2_psram_ready != 1 || bytes > 0x100000u) return 0;
@@ -51,9 +51,9 @@ uint32_t vx_list_cycles(void) { return uvm2_list_cycles(); }
 
 uint32_t vx_list_room(void) { return uvm2_list_room(); }
 
-/* Zwei Zeilen des Spiels im Diagnose-HUD des Kits (Knoepfe 1+4 zwei Sekunden halten,
- * uvm2_hud.c): S Striche je Bild, B weggelassene Tags (Budget), L Bilder mit voller
- * Liste, P Phase des Spiels. Das SDK zeigt darueber Bildrate und Buszyklen (F, C). */
+/* Two lines of the game in the kit's diagnostic HUD (hold buttons 1+4 for two seconds,
+ * uvm2_hud.c): S strokes per frame, B dropped tags (budget), L frames with a full
+ * list, P phase of the game. Above it the SDK shows frame rate and bus cycles (F, C). */
 extern uint32_t vx_budget_dropped;
 uint8_t vx_render_phase(void);
 
@@ -81,8 +81,8 @@ void uvm2_hud_game(uint32_t frames, uint32_t us, char lines[2][32])
     *p = 0;
 }
 
-/* Der Ton: die Buchse der UVMC2 (PT8211, 32 kHz, uvm2_jack.h); sie belastet das Bild nicht.
- * Ohne Buchse (andere Cartridge) gibt es keinen Ton. Beide Kanaele bekommen dasselbe. */
+/* Sound: the UVMC2 jack (PT8211, 32 kHz, uvm2_jack.h); it does not load the picture.
+ * Without a jack (other cartridge) there is no sound. Both channels get the same. */
 int vx_audio_init(void) { return uvm2_jack_init(); }
 int vx_audio_space(void) { return uvm2_jack_space(); }
 void vx_audio_write(const int16_t *s, int n) { uvm2_jack_write(s, n); }

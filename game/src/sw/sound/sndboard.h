@@ -1,8 +1,8 @@
 /* sndboard.h - the Star Wars sound board.
  *
- * (Vectrex-Port: aus Star Wars Enhanced src/sound/sndboard.h. Nur das Soundprogramm in C
- * (sndprog.c), kein 6809-Kern, keine Aufnahmen; ganzzahlig; Abtastrate die der Buchse der
- * UVMC2 (32 kHz); die Sound-ROMs liegen in sw_romset.sound, 16 KB.)
+ * (Vectrex port: from Star Wars Enhanced src/sound/sndboard.h. Only the sound program in C
+ * (sndprog.c), no 6809 core, no recordings; integer only; sample rate that of the UVMC2
+ * jack (32 kHz); the sound ROMs lie in sw_romset.sound, 16 KB.)
  *
  * Around the program: a 6532 RIOT (RAM, timer, the ports to the speech chip), four POKEYs
  * and the TMS5220, and the two latches to the main board. Memory map and wiring as in

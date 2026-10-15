@@ -132,8 +132,8 @@ typedef struct sw_machine {
      * to, the tag being written now, and which star each entry of the
      * star queue is. */
     uint16_t   vgtag[0x1800];
-    /* (Vectrex-Port: vgstart und vgnote[0x1800], zusammen 78 KB, fallen weg; der
-     * Vectrex-Renderer braucht nur die Tags. Die Routinen schreiben note weiter.) */
+    /* (Vectrex port: vgstart and vgnote[0x1800], 78 KB together, are dropped; the
+     * Vectrex renderer only needs the tags. The routines keep writing note.) */
     uint16_t   tag;
     /* Also for the renderer only (render/solid.h): how far away the point a
      * word draws to is (the divider's quotient, 1/X: larger is nearer; 0:

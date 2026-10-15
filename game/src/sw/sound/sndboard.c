@@ -1,5 +1,5 @@
-/* (Vectrex-Port: aus Star Wars Enhanced src/sound/sndboard.c; ohne 6809-Kern und Aufnahmen,
- * Mischung ganzzahlig statt float, gleiche Gewichte: je POKEY 0,2, Sprache 0,5.) */
+/* (Vectrex port: from Star Wars Enhanced src/sound/sndboard.c; without 6809 core and
+ * recordings, mixing in integers instead of float, same weights: 0.2 per POKEY, speech 0.5.) */
 #include "sound/sndboard.h"
 
 #include <string.h>
@@ -182,8 +182,8 @@ static void emit_sample(sw_sndboard *s)
     const int32_t v = s->last_pokey + s->tms_out * 4;
     /* The POKEYs' output is all positive: take the standing part out (dc += (v - dc) / 512). */
     s->dc += (v - s->dc) / 512;
-    /* (Vectrex-Port) dreimal lauter als der Pi-Port (28000): MAMEs Mischung ergab an der Buchse
-     * nur rund 600 RMS von 32767 (gemessen 2026-10-14, 80 s Attract und Spiel); Spitzen klemmen. */
+    /* (Vectrex port) three times louder than the Pi port (28000): MAME's mix gave only about
+     * 600 RMS of 32767 at the jack (measured 2026-10-14, 80 s of attract and game); peaks clip. */
     int32_t o = (int32_t)((int64_t)(v - s->dc) * 84000 / 65536 * s->volume / 256);
     if (o > 32767) o = 32767;
     if (o < -32768) o = -32768;
@@ -205,7 +205,7 @@ void sw_sndboard_run(sw_sndboard *s, int cycles)
     while (s->budget > 0) {
         /* The program in C takes no time: the board's clock goes on in small steps, and
          * what the interrupt and the main line did is done when their cause comes up. */
-        const int cy = 64;      /* (Vectrex-Port: 64 statt 16 Takte je Schritt, 42 us; spart Rechenzeit auf Kern 0) */
+        const int cy = 64;      /* (Vectrex port: 64 instead of 16 cycles per step, 42 us; saves CPU time on core 0) */
         if (s->m->sound_out_full) sw_sndprog_command(s);
         if (s->late > 0 && (s->late -= cy) <= 0) sw_sndprog_late(s);
         /* (the 6809 has the timer going again 42 to 47 cycles after it ran out: so long

@@ -1,24 +1,23 @@
-/* menu.c - Optionsmenue und Kalibrierbilder.
+/* menu.c - options menu and calibration screens.
  *
- * Oeffnen: Knoepfe 3+4 eine halbe Sekunde zusammen (jederzeit; das Spiel steht
- * so lange). Knueppel hoch/runter waehlt eine Zeile, links/rechts aendert sie,
- * Knopf 1 oeffnet eine Seite oder fuehrt eine Zeile aus, Knopf 4 geht zurueck
- * (auf der Hauptseite: speichern und weiterspielen).
+ * Opening: buttons 3+4 together for half a second (at any time; the game stands still
+ * meanwhile). Stick up/down selects a line, left/right changes it, button 1 opens a
+ * page or executes a line, button 4 goes back (on the main page: save and continue
+ * playing).
  *
- * Seiten:
- *   MAIN      Profil (ARCADE / BALANCED / SMOOTH), die Unterseiten, SAVE AND EXIT
- *   GRAPHICS  jede Sparstufe einzeln (aendern macht das Profil zu CUSTOM),
- *             Helligkeit, Bildrate, Spieltempo
- *   CONTROLS  Y umkehren, Empfindlichkeit, Kalibrierung neu lernen; zeigt den
- *             Knueppel roh und kalibriert
- *   SCREEN    Bildgroesse und -lage, Lage und Groesse der Anzeigen, mit Testbild
- *             (Rand des Automatenbildes, Mitte, Kreis, Musteranzeigen)
- *   GAME      die Optionen des Spiels aus seinem NOVRAM (Schilde, Schwierigkeit,
- *             Bonusschilde, Musik im Attract); Muenzen gibt es nicht (FREE PLAY)
+ * Pages:
+ *   MAIN      profile (ARCADE / BALANCED / SMOOTH), the sub-pages, SAVE AND EXIT
+ *   GRAPHICS  every saving individually (changing makes the profile CUSTOM),
+ *             brightness, refresh rate, game speed
+ *   CONTROLS  invert Y, sensitivity, relearn the calibration; shows the stick raw
+ *             and calibrated
+ *   SCREEN    picture size and position, position and size of the HUD, with a test
+ *             pattern (edge of the arcade frame, centre, circle, sample HUD)
+ *   GAME      the game's options from its NOVRAM (shields, difficulty, bonus
+ *             shields, music in attract mode); there are no coins (FREE PLAY)
  *
- * Gezeichnet wird in der Schrift des Automaten (render.c, vx_text), wenige
- * Zeilen je Seite: jede Zeile Text kostet Striche, und das Menue soll so ruhig
- * stehen wie das Spiel.
+ * Drawn in the arcade font (render.c, vx_text), few lines per page: every line of
+ * text costs strokes, and the menu should stand as steady as the game.
  */
 #include "vx.h"
 
@@ -63,16 +62,16 @@ static const char *const PACE_NAME[3] = { "LIKE 6809", "ARCADE", "20 FPS" };
 static const char *const OFFON[2] = { "OFF", "ON" };
 static const char *const ORIENT_NAME[VX_ORIENT_N] = { "VERTICAL", "HORIZONTAL" };
 
-/* Spieloptionen: Nummer im NOVRAM (sw_option_get/set, T.OPT) und ihre Werte, wie die
- * Optionsseite des Automaten (Star Wars Enhanced src/platform/menu.c). */
+/* Game options: number in the NOVRAM (sw_option_get/set, T.OPT) and their values, like the
+ * arcade's option page (Star Wars Enhanced src/platform/menu.c). */
 static const char *const BONUS_VALUE[8] = { "NONE", "2 GIVES 1", "4 GIVES 1", "4 GIVES 2", "5 GIVES 1", "3 GIVES 1", "NONE", "NONE" };
 static const char *const SHIELDS_VALUE[4] = { "6", "7", "8", "9" };
 static const char *const DIFF_VALUE[4] = { "EASY", "MODERATE", "HARD", "HARDEST" };
 static const char *const BSHIELDS_VALUE[4] = { "0", "1", "2", "3" };
 static const char *const MUSIC_VALUE[2] = { "YES", "NO" };
 
-static int s_active, s_page, s_sel, s_rep, s_repdir, s_fresh;   /* s_fresh: das Bild, in dem das Menue aufging (sein Knopf zaehlt nicht) */
-static vx_settings s_before;     /* zum Erkennen, ob gespeichert werden muss */
+static int s_active, s_page, s_sel, s_rep, s_repdir, s_fresh;   /* s_fresh: the frame in which the menu opened (its button does not count) */
+static vx_settings s_before;     /* to detect whether saving is needed */
 
 int vx_menu_active(void) { return s_active; }
 
@@ -104,14 +103,14 @@ static int step(int v, int d, int lo, int hi, int wrap)
 
 static void custom(void) { vx_set.profile = VX_PROF_CUSTOM; }
 
-/* Eine Zeile aendern (d = -1/+1) oder ausfuehren (d = 0, Knopf 1). */
+/* Change a line (d = -1/+1) or execute it (d = 0, button 1). */
 static void change(sw_machine *m, int line, int d)
 {
     int max = 0;
     switch (line) {
     case L_PROFILE:
         if (d) {
-            int p = step(vx_set.profile, d, 0, VX_PROF_N - 2, 1);   /* CUSTOM waehlt man nicht */
+            int p = step(vx_set.profile, d, 0, VX_PROF_N - 2, 1);   /* CUSTOM is not chosen */
             vx_settings_apply_profile(&vx_set, p);
         }
         break;
@@ -134,7 +133,7 @@ static void change(sw_machine *m, int line, int d)
     case L_HZ:      if (d) vx_set.hz = vx_set.hz == 50 ? 60 : 50; break;
     case L_PACE:
         if (d) {
-            /* angezeigt in der Reihenfolge 0 (wie der 6809), 1 (Automat), 2 (20/s) */
+            /* shown in the order 0 (like the 6809), 1 (arcade), 2 (20/s) */
             vx_set.pace = step(vx_set.pace, d, 0, 2, 1);
             m->steady = (uint8_t)vx_set.pace;
         }
@@ -157,7 +156,7 @@ static void change(sw_machine *m, int line, int d)
         if (!d) {
             vx_settings def;
             vx_settings_defaults(&def);
-            *vx_cur_pic() = def.pic[vx_set.orient == VX_ORIENT_HORIZONTAL];   /* nur die eingestellte Lage */
+            *vx_cur_pic() = def.pic[vx_set.orient == VX_ORIENT_HORIZONTAL];   /* only the selected orientation */
         }
         break;
     case L_OPT_BONUS: case L_OPT_SHIELDS: case L_OPT_DIFF: case L_OPT_BSHIELDS: case L_OPT_MUSIC:
@@ -176,7 +175,7 @@ static int is_number_line(int line)
     return line == L_BRIGHT || line == L_SENS || line == L_VOLUME || (line >= L_SIZE_X && line <= L_HUD_Y);
 }
 
-/* Beschriftung und Wert einer Zeile. */
+/* Label and value of a line. */
 static const char *label_of(const sw_machine *m, int line, char *val)
 {
     int max, v;
@@ -255,11 +254,12 @@ static void itoa_s(int v, char *d)
     d[k] = 0;
 }
 
-/* ── Testbild der Bildkalibrierung ───────────────────────────────────────── */
+/* ── Test pattern of the picture calibration ─────────────────────────────── */
 static void screen_pattern(void)
 {
-    /* Rand des Automatenbildes, Mittelkreuz, Kreis: wie der Automat sie zeigen wuerde, in
-     * der Abbildung des Flugs und mit den Werten, die gerade eingestellt werden */
+    /* Edge of the arcade frame (where the positions reach), centre cross, circle: as the
+     * arcade machine would show them, in the mapping of the flight and with the values
+     * being adjusted right now */
     vx_map_mode(0);
     int32_t xl, yb, xr, yt;
     vx_map(-32640, -39168, 0, &xl, &yb);
@@ -268,7 +268,7 @@ static void screen_pattern(void)
     vx_line(xr, yb, xr, yt, 60);
     vx_line(xr, yt, xl, yt, 60);
     vx_line(xl, yt, xl, yb, 60);
-    /* das Sichtfenster quer (VISIBLE WIDTH): bis dahin wird gezeichnet */
+    /* the visible window across (VISIBLE WIDTH): drawing goes up to there */
     const vx_pic *p = vx_cur_pic();
     if (p->win_x > 0) {
         vx_line(-p->win_x, yb, -p->win_x, yt, 100);
@@ -276,11 +276,12 @@ static void screen_pattern(void)
     }
     int32_t cx, cy, ex, ey;
     vx_map(0, 0, 0, &cx, &cy);
-    /* Radius 64 x-Einheiten; auf dem Glas gleich lang sind 64 * 303 / 255 * 4 / 3 y-Einheiten (das Bild des
-     * Automaten ist 4:3 breit, aber 255 x 303 Einheiten gross). Rund, wenn die Bildgroesse stimmt. */
-    vx_map(64 * 256, 64 * 256 * 303 * 4 / (255 * 3), 0, &ex, &ey);
+    /* Radius 64 x units; equally long on the glass are 64 * 303 / 255 * 4 / 3 y units (the arcade
+     * frame is 4:3 wide but 255 x 303 units large). The circle is an object around the centre
+     * (shape mapping, render.c): round when the picture size is right. */
+    vx_map_obj(64 * 256, 64 * 256 * 303 * 4 / (255 * 3), 0, 0, 0, &ex, &ey);
     int32_t rx = ex - cx, ry = ey - cy;
-    /* Kreis aus 16 Strichen (Sinus in 1/1024, 22,5-Grad-Schritte) */
+    /* circle of 16 strokes (sine in 1/1024, 22.5 degree steps) */
     static const int16_t S16[17] = { 0, 392, 724, 946, 1024, 946, 724, 392, 0, -392, -724, -946, -1024, -946, -724, -392, 0 };
     for (int i = 0; i < 16; i++) {
         int c0 = S16[(i + 4) % 16], s0 = S16[i], c1 = S16[(i + 5) % 16], s1 = S16[i + 1];
@@ -288,19 +289,19 @@ static void screen_pattern(void)
     }
     vx_line(cx - 600, cy, cx + 600, cy, 80);
     vx_line(cx, cy - 600, cx, cy + 600, 80);
-    /* Musteranzeigen an den Stellen der echten (Punkte oben links und rechts, Schild unten) */
+    /* sample HUD in the places of the real one (score top left and right, shield at the top) */
     int32_t hx, hy;
     vx_map(-28000, 34000, 1, &hx, &hy);
     vx_text(hx, hy, 700, 90, "000000");
     vx_map(12000, 34000, 1, &hx, &hy);
     vx_text(hx, hy, 700, 90, "000000");
-    vx_map(-6000, -36000, 1, &hx, &hy);
+    vx_map(-6000, 36000, 1, &hx, &hy);
     vx_text(hx, hy, 700, 90, "SHIELD 6");
 }
 
 static void controls_view(void)
 {
-    /* Knueppel: Quadrat = voller Weg, Punkt = kalibrierter Ausschlag, Kreuz = roh */
+    /* stick: square = full travel, dot = calibrated deflection, cross = raw */
     const int32_t cx = 9000, cy = -12000, r = 3500;
     vx_line(cx - r, cy - r, cx + r, cy - r, 50);
     vx_line(cx + r, cy - r, cx + r, cy + r, 50);
@@ -312,7 +313,7 @@ static void controls_view(void)
     int32_t qx = cx + vx_in.jx * r / 128, qy = cy + vx_in.jy * r / 128;
     vx_line(qx - 150, qy - 150, qx + 150, qy + 150, 60);
     vx_line(qx - 150, qy + 150, qx + 150, qy - 150, 60);
-    /* was gelernt ist, und der Durchgang von RELEARN STICK */
+    /* what has been learned, and the pass of RELEARN STICK */
     char t[64], n[12];
     int k = 0;
     const char *s = "CENTER ";
@@ -338,7 +339,7 @@ void vx_menu_frame(sw_machine *m)
 {
     const int n = nlines(s_page);
     if (s_sel >= n) s_sel = n - 1;
-    /* Knueppel mit Wiederholung: sofort, dann nach 12 Bildern alle 3 */
+    /* stick with repeat: at once, then every 3 frames after 12 */
     int dir = 0;
     if (vx_in.jy > 64) dir = 1; else if (vx_in.jy < -64) dir = 2;
     else if (vx_in.jx > 64) dir = 3; else if (vx_in.jx < -64) dir = 4;
@@ -365,12 +366,12 @@ void vx_menu_frame(sw_machine *m)
         return;
     }
 
-    /* zeichnen */
+    /* draw */
     const int32_t size = 820, lh = 1850, x0 = -14500;
     int32_t y = 15000;
     const char *t = PAGES[s_page].title;
     if (s_page == P_SCREEN) {
-        /* Das Testbild braucht den Platz: nur die gewaehlte Zeile, unter dem Bild. */
+        /* The test pattern needs the room: only the selected line, below the picture. */
         char val[24];
         const char *lab = label_of(m, line, val);
         if (is_number_line(line)) itoa_s(number_of(line), val);

@@ -32,7 +32,7 @@ static uint8_t lfsr_read(sw_machine *m)
 
 uint16_t sw_rom16(const sw_machine *m, uint16_t addr)
 {
-    /* (Vectrex-Port: das ROM beginnt bei 0x6000, darunter nur das Vektor-ROM) */
+    /* (Vectrex port: the ROM starts at 0x6000, below it only the vector ROM) */
     if (addr < 0x6000) {
         uint8_t hi = (addr >= 0x3000 && addr < 0x4000) ? m->rom->vrom[addr - 0x3000] : 0;
         uint16_t a1 = (uint16_t)(addr + 1);

@@ -21,7 +21,7 @@
 /* What the words written from here on belong to (core/tags.h), and the
  * note of it for a word written at address a. */
 #define TAG(section, key) (m->tag = SW_TAG(section, key), memset(&m->note, 0, sizeof m->note))
-#define VGT(a)    (m->vgtag[((uint16_t)(a) >> 1) % 0x1800] = m->tag)   /* (Vectrex-Port: ohne vgstart, vgnote) */
+#define VGT(a)    (m->vgtag[((uint16_t)(a) >> 1) % 0x1800] = m->tag)   /* (Vectrex port: without vgstart, vgnote) */
 
 /* The overlay bank of the program ROM (6000-7FFF with W.BANK set), where
  * the "J" routines of the source and their tables live: read there
@@ -29,7 +29,7 @@
 static inline uint8_t sw_ovl8(const sw_machine *m, uint16_t a)
 {
     if (!m->rom) return 0;
-    if (a < 0x6000) return (a >= 0x3000 && a < 0x4000) ? m->rom->vrom[a - 0x3000] : 0;   /* (Vectrex-Port) */
+    if (a < 0x6000) return (a >= 0x3000 && a < 0x4000) ? m->rom->vrom[a - 0x3000] : 0;   /* (Vectrex port) */
     return a < 0x8000 ? SW_ROMB(m->rom, 0x10000 + (a - 0x6000)) : SW_ROMB(m->rom, a);
 }
 #define O8(a)     sw_ovl8(m, (uint16_t)(a))

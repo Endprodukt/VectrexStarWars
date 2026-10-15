@@ -1,7 +1,7 @@
-/* host_plat.c - plat.c fuer den PC (Simulator und Kostenmessung).
+/* host_plat.c - plat.c for the PC (simulator and cost measurement).
  *
- * Die SD-Karte ist ein Ordner: $SW_SD, sonst ../sdcard (vom Ordner game/ aus). Dort
- * gehoeren roms/starwars.zip und config/ hin, wie auf der Karte.
+ * The SD card is a folder: $SW_SD, otherwise ../sdcard (from the game/ folder). That
+ * is where roms/starwars.zip and config/ belong, as on the card.
  */
 #include "vx.h"
 
@@ -41,9 +41,9 @@ int vx_file_write(const char *path, const uint8_t *src, uint32_t n)
     return w == n;
 }
 
-/* Ton am PC: SW_WAV=datei.wav schreibt alles mit (auch ohne Fenster), so laesst er sich ohne
- * Lautsprecher pruefen. Der Simulator spielt ausserdem ueber SDL (host_sdl.c, sw_host_audio_*);
- * die Kostenmessung hat keinen Ausgang. */
+/* Sound on the PC: SW_WAV=file.wav records everything (even without a window), so it
+ * can be checked without speakers. The simulator also plays through SDL (host_sdl.c,
+ * sw_host_audio_*); the cost measurement has no output. */
 static FILE *s_wav;
 static uint32_t s_wav_n;
 static void wav_close(void)
@@ -74,7 +74,7 @@ int vx_audio_init(void)
 
 int vx_audio_space(void)
 {
-    /* mit WAV ohne Fenster: im Takt des Spiels, 640 Samples je 50-Hz-Bild */
+    /* with WAV and no window: at the game's pace, 640 samples per 50 Hz frame */
     int sp = sw_host_audio_space();
     return s_wav && sp == 0 ? 640 : sp;
 }
@@ -92,9 +92,9 @@ uint8_t *vx_big_buffer(uint32_t bytes)
     return bytes <= 0x100000 ? b : 0;
 }
 
-/* Je Bild aus main.c: Phase fuer die Kostenmessung (vx_dbg_phase, host_cost.c/host_sdl.c),
- * SW_TAGDUMP=bild,bild,...: Striche je Tag in diesen Bildern (render.c),
- * SW_RCDUMP=spielrunde: einmal den Routinen-Cache. */
+/* Per frame from main.c: phase for the cost measurement (vx_dbg_phase, host_cost.c/host_sdl.c),
+ * SW_TAGDUMP=frame,frame,...: strokes per tag in these frames (render.c),
+ * SW_RCDUMP=game round: dump the routine cache once. */
 extern uint8_t vx_dbg_phase;
 void vx_tag_dump(void);
 void vx_rc_dump(void);
@@ -121,15 +121,15 @@ void vx_host_frame(const sw_machine *m, int menu)
         vx_tag_dump();
     }
     if (!rc_done && getenv("SW_RCDUMP") && m->frames > (uint32_t)atoi(getenv("SW_RCDUMP"))) { rc_done = 1; vx_rc_dump(); }
-    /* SW_FORCEPHASE=bild,phase: in diesem Bild die Phase des Spiels setzen (Test der Explosion
-     * des Todessterns: 0x11 im Flug, phidx1 richtet sie ein) */
+    /* SW_FORCEPHASE=frame,phase: set the game's phase in this frame (test of the Death Star
+     * explosion: 0x11 in flight, phidx1 sets it up) */
     if (getenv("SW_FORCEPHASE")) {
         const char *s = getenv("SW_FORCEPHASE");
         uint32_t fr = (uint32_t)strtoul(s, (char **)&s, 0);
         if (*s == ',' && fr == frame) ((sw_machine *)m)->ram[SW_PHASE - 0x4800] = (uint8_t)strtoul(s + 1, NULL, 0);
     }
-    /* SW_FORCERAM=bild,adresse,wert: ein Byte im RAM des Spiels setzen (Test: GM_WAV 4B15 = 4
-     * vor dem Graben, dann kommen Kraftfelder) */
+    /* SW_FORCERAM=frame,address,value: set one byte in the game's RAM (test: GM_WAV 4B15 = 4
+     * before the trench, then catwalks appear) */
     if (getenv("SW_FORCERAM")) {
         const char *s = getenv("SW_FORCERAM");
         uint32_t fr = (uint32_t)strtoul(s, (char **)&s, 0);
@@ -138,7 +138,7 @@ void vx_host_frame(const sw_machine *m, int menu)
             if (*s == ',') ((sw_machine *)m)->ram[(addr - 0x4800) & 0x7ff] = (uint8_t)strtoul(s + 1, NULL, 0);
         }
     }
-    /* SW_MODELDUMP=id,id,...: Punkte und Kanten der Objektmodelle des Spiels (einmal) */
+    /* SW_MODELDUMP=id,id,...: points and edges of the game's object models (once) */
     static int models_done;
     if (!models_done && getenv("SW_MODELDUMP") && m->rom) {
         models_done = 1;
@@ -158,8 +158,8 @@ void vx_host_frame(const sw_machine *m, int menu)
     frame++;
 }
 
-/* SW_SET="profile 0,stars 3": Einstellungen fuer Messungen am PC, wie Zeilen der
- * Einstellungsdatei (Komma statt Zeilenende). Nach dem Laden der Datei angewandt. */
+/* SW_SET="profile 0,stars 3": settings for measurements on the PC, like lines of the
+ * settings file (comma instead of line end). Applied after the file has been loaded. */
 void vx_host_overrides(void)
 {
     const char *s = getenv("SW_SET");
@@ -169,7 +169,7 @@ void vx_host_overrides(void)
     int n = 0;
     for (; *s && n < (int)sizeof buf - 2; s++) buf[n++] = *s == ',' ? '\n' : *s;
     buf[n++] = '\n';
-    /* ueber die Datei-Schnittstelle einlesen: dieselbe Pruefung der Grenzen */
+    /* read through the file interface: the same range checks */
     char p[512];
     sd_path(path, p, sizeof p);
     FILE *f = fopen(p, "wb");
@@ -181,4 +181,4 @@ void vx_host_overrides(void)
     remove(p);
 }
 
-uint32_t vx_list_room(void) { return 1u << 20; }   /* am PC ist die Liste nie voll (host_cost.c: 65536 Befehle) */
+uint32_t vx_list_room(void) { return 1u << 20; }   /* on the PC the list is never full (host_cost.c: 65536 commands) */

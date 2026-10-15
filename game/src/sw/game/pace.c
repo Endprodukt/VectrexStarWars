@@ -84,7 +84,7 @@ static uint32_t phase_base(uint8_t phase)
  * is in no recording: taken like the one in the trench. */
 uint32_t sw_pace_steady_interval(uint8_t phase)
 {
-    uint32_t irqs;      /* (Vectrex-Port: in Hundertsteln statt double, gleiche Rundung) */
+    uint32_t irqs;      /* (Vectrex port: in hundredths instead of double, same rounding) */
     switch (phase) {
     case SW_PHSINS:     case SW_PHSINS + 1: irqs = 1840; break;   /* the instructions */
     case SW_PHSHIS:     case SW_PHSHIS + 1: irqs = 1769; break;   /* the high scores */

@@ -1,24 +1,24 @@
-/* input.c - der Vectrex-Controller als Joch des Automaten.
+/* input.c - the Vectrex controller as the arcade yoke.
  *
- * Wie im Enhanced-Build (yoke_autocenter): das Joch geht exakt durch
- * (sw_machine.yoke_exact, statt dass das Spiel wie 1983 nach dem Einschalten erst
- * die Reichweite des Jochs lernt), und die Ruhelage gilt als Mitte. Dazu, weil
- * jeder Vectrex-Knueppel anders ist, SELBSTKALIBRIERUNG:
+ * As in the Enhanced build (yoke_autocenter): the yoke passes through exactly
+ * (sw_machine.yoke_exact, instead of the game learning the yoke's range after
+ * power-on as in 1983), and the rest position counts as the centre. On top of that,
+ * because every Vectrex stick is different, SELF-CALIBRATION:
  *
- *   - Ruhelage: das SDK zieht beim Einschalten die Ruhelage ab (uvm2_input.c,
- *     centre_axis). Was danach noch abweicht, lernt diese Datei: liegt der Knueppel
- *     im Attract-Modus rund zwei Sekunden still und nahe der Mitte, wandert die Mitte
- *     dorthin (langsam, 1/8 je Schritt).
- *   - Reichweite: je Richtung der weiteste Ausschlag, der je gesehen wurde. Mancher
- *     Knueppel erreicht 127 nicht; dann gilt sein eigenes Maximum als Vollausschlag.
- *     Startwert ist bewusst nur 3/4 des Weges, damit ein schwacher Knueppel vom
- *     ersten Bild an das ganze Fadenkreuz erreicht. Gelernte Werte werden mit den
- *     Einstellungen gespeichert (cal_*).
+ *   - Rest position: the SDK subtracts the rest position at power-on (uvm2_input.c,
+ *     centre_axis). Whatever still deviates after that, this file learns: if the
+ *     stick sits still and near the centre for about two seconds in attract mode,
+ *     the centre drifts there (slowly, 1/8 per step).
+ *   - Range: per direction the widest deflection ever seen. Some sticks never reach
+ *     127; then their own maximum counts as full deflection. The start value is
+ *     deliberately only 3/4 of the travel so that a weak stick reaches the whole
+ *     crosshair from the first frame on. Learned values are stored with the
+ *     settings (cal_*).
  *
- * Knoepfe: 1 = linker Abzug, 2 = linker Daumen, 3 = rechter Daumen, 4 = rechter
- * Abzug. Am Automaten feuern alle vier; Abzuege starten im Attract auch das Spiel.
- * Muenzen gibt es keine: das Spiel laeuft als FREE PLAY (settings.c).
- * Knoepfe 3+4 eine halbe Sekunde zusammen: Optionsmenue.
+ * Buttons: 1 = left trigger, 2 = left thumb, 3 = right thumb, 4 = right trigger.
+ * On the arcade machine all four fire; triggers also start the game in attract mode.
+ * There are no coins: the game runs as FREE PLAY (settings.c).
+ * Buttons 3+4 together for half a second: options menu.
  */
 #include "vx.h"
 
@@ -28,12 +28,12 @@
 
 vx_input vx_in;
 
-#define CAL_START   96      /* Startwert der Reichweite: 3/4 des Weges */
-#define CAL_FLOOR   48      /* weniger Reichweite als das wird nicht geglaubt (Stoerung) */
-#define REST_NEAR   24      /* naeher an der Mitte als das: der Knueppel ruht */
-#define STILL_MAX   3       /* so wenig Bewegung je Bild: still */
-#define STILL_FRAMES 100    /* 2 s bei 50 Hz */
-#define COMBO_FRAMES 25     /* 0,5 s: Knoepfe 3+4 zum Menue */
+#define CAL_START   96      /* start value of the range: 3/4 of the travel */
+#define CAL_FLOOR   48      /* less range than this is not believed (glitch) */
+#define REST_NEAR   24      /* closer to the centre than this: the stick is at rest */
+#define STILL_MAX   3       /* this little movement per frame: still */
+#define STILL_FRAMES 100    /* 2 s at 50 Hz */
+#define COMBO_FRAMES 25     /* 0.5 s: buttons 3+4 for the menu */
 
 static int s_still, s_lastx, s_lasty, s_combo, s_cal_dirty;
 static void relearn_step(int x, int y, int still);
@@ -43,7 +43,7 @@ void vx_input_init(void)
     memset(&vx_in, 0, sizeof vx_in);
     vx_in.adc_x = vx_in.adc_y = 0x80;
     vx_in.in0 = vx_in.in1 = 0xff;
-    v_setAnalog(1);             /* zentrierter Analogwert statt -127/0/+127 */
+    v_setAnalog(1);             /* centred analog value instead of -127/0/+127 */
     if (!vx_set.cal_known) {
         vx_set.cal_cx = vx_set.cal_cy = 0;
         vx_set.cal_minx = vx_set.cal_miny = -CAL_START;
@@ -51,7 +51,7 @@ void vx_input_init(void)
     }
 }
 
-/* Ein Ausschlag v (Ruhe bei c, Enden lo/hi) als -1024..1024. */
+/* A deflection v (rest at c, ends lo/hi) as -1024..1024. */
 static int norm(int v, int c, int lo, int hi)
 {
     int r;
@@ -62,13 +62,13 @@ static int norm(int v, int c, int lo, int hi)
 
 static uint8_t to_adc(int a)
 {
-    /* MAMEs Zuordnung: hoch und links am unteren Ende, Mitte 80h, Enden 01h/FFh. */
+    /* MAME's mapping: up and left at the low end, centre 80h, ends 01h/FFh. */
     int v = 128 + (a * 127) / 1024;
     return (uint8_t)(v < 1 ? 1 : (v > 255 ? 255 : v));
 }
 
-/* Nach dem Menue: kein Knopf zaehlt, bis alle losgelassen sind (sonst startete der
- * Knopf, der das Menue schloss, gleich ein Spiel). */
+/* After the menu: no button counts until all are released (otherwise the button
+ * that closed the menu would immediately start a game). */
 static int s_hold;
 void vx_input_hold(void) { s_hold = 1; }
 
@@ -87,13 +87,13 @@ void vx_input_frame(int learn, uint8_t game_mask)
     vx_in.jy = currentJoy1Y;
     const int x = currentJoy1X, y = currentJoy1Y;
 
-    /* Reichweite lernen: jeder weitere Ausschlag erweitert sie. */
+    /* Learn the range: every further deflection extends it. */
     if (x > vx_set.cal_maxx) { vx_set.cal_maxx = x; s_cal_dirty = 1; }
     if (x < vx_set.cal_minx) { vx_set.cal_minx = x; s_cal_dirty = 1; }
     if (y > vx_set.cal_maxy) { vx_set.cal_maxy = y; s_cal_dirty = 1; }
     if (y < vx_set.cal_miny) { vx_set.cal_miny = y; s_cal_dirty = 1; }
 
-    /* Ruhelage nachfuehren: still, nahe der Mitte, und nur wenn niemand spielt. */
+    /* Track the rest position: still, near the centre, and only when nobody plays. */
     int dx = x - s_lastx, dy = y - s_lasty;
     if (dx < 0) dx = -dx;
     if (dy < 0) dy = -dy;
@@ -124,15 +124,15 @@ void vx_input_frame(int learn, uint8_t game_mask)
     }
     vx_in.ax = (int16_t)ax;
     vx_in.ay = (int16_t)ay;
-    /* Joch: links ist das untere Ende (wie MAME, Kanal 1). Nicken (Kanal 0): ein hoher Wert
-     * hebt das Fadenkreuz; so ist Knueppel nach oben = Fadenkreuz nach oben (im Simulator
-     * geprueft 2026-10-14). invert_y: wie das Joch des Automaten bzw. MAMEs Pfeil nach oben,
-     * nach vorn gedrueckt senkt die Nase, das Fadenkreuz geht nach unten. */
+    /* Yoke: left is the low end (like MAME, channel 1). Pitch (channel 0): a high value
+     * raises the crosshair; so stick up = crosshair up (checked in the simulator
+     * 2026-10-14). invert_y: like the arcade yoke or MAME's arrow up, pushed forward
+     * lowers the nose, the crosshair goes down. */
     vx_in.adc_x = to_adc(ax);
     vx_in.adc_y = to_adc(vx_set.invert_y ? -ay : ay);
 
-    /* Das Spiel sieht nur die Knoepfe in game_mask: im Attract oeffnet Knopf 1 das Menue
-     * (main.c) und startet das Spiel nicht. Die Tastenkombination 3+4 zaehlt davon unberuehrt. */
+    /* The game only sees the buttons in game_mask: in attract mode button 1 opens the menu
+     * (main.c) and does not start the game. The 3+4 combination is unaffected by this. */
     const uint8_t bm = (uint8_t)(b & game_mask);
     uint8_t in0 = 0xff, in1 = 0xff;
     if (bm & 1) in0 &= (uint8_t)~SW_IN0_LFIRE;
@@ -148,7 +148,7 @@ void vx_input_frame(int learn, uint8_t game_mask)
 
 int vx_input_menu_combo(void)
 {
-    if (s_combo == COMBO_FRAMES) { s_combo = 255; return 1; }   /* einmal je Druck */
+    if (s_combo == COMBO_FRAMES) { s_combo = 255; return 1; }   /* once per press */
     return 0;
 }
 
@@ -156,16 +156,16 @@ void vx_input_to_machine(sw_machine *m)
 {
     m->in.in0 = vx_in.in0;
     m->in.in1 = vx_in.in1;
-    m->in.adc[0] = vx_in.adc_y;    /* Kanal 0: Nicken (Joch hoch/runter) */
-    m->in.adc[1] = vx_in.adc_x;    /* Kanal 1: Gieren (links/rechts) */
+    m->in.adc[0] = vx_in.adc_y;    /* channel 0: pitch (yoke up/down) */
+    m->in.adc[1] = vx_in.adc_x;    /* channel 1: yaw (left/right) */
 }
 
-/* Menue RELEARN STICK: alles Gelernte vergessen, Reichweite zurueck auf den Startwert. */
-/* Menue RELEARN STICK: ein Durchgang von RELEARN_FRAMES Bildern (3 s). Die Reichweite faengt
- * klein an (RELEARN_START) und waechst mit jedem Ausschlag, den der Spieler macht; am Ende, wenn
- * der Knueppel losgelassen ist (nahe der Mitte und still), wird seine Lage die Mitte. Vorher
- * (2026-10-14) setzte RELEARN nur auf die Startwerte zurueck, und man sah nichts davon
- * ("macht nichts?"). Das Menue zeigt den Durchgang (controls_view). */
+/* Menu RELEARN STICK: forget everything learned, range back to the start value. */
+/* Menu RELEARN STICK: one pass of RELEARN_FRAMES frames (3 s). The range starts small
+ * (RELEARN_START) and grows with every deflection the player makes; at the end, when the
+ * stick is released (near the centre and still), its position becomes the centre. Before
+ * (2026-10-14) RELEARN only reset to the start values and nothing of it was visible
+ * ("does nothing?"). The menu shows the pass (controls_view). */
 #define RELEARN_FRAMES 150
 #define RELEARN_START  32
 static int s_relearn, s_relearn_wait;
@@ -181,16 +181,16 @@ void vx_input_reset_cal(void)
     s_cal_dirty = 1;
 }
 
-/* je Bild aus vx_input_frame: x, y roh, still: seit einigen Bildern unbewegt */
+/* per frame from vx_input_frame: x, y raw, still: unmoved for a few frames */
 static void relearn_step(int x, int y, int still)
 {
     if (!s_relearn) return;
     const int rest = still && x > -REST_NEAR && x < REST_NEAR && y > -REST_NEAR && y < REST_NEAR;
-    if (s_relearn == 1 && !rest && ++s_relearn_wait < 500) return;    /* noch nicht losgelassen: warten (bis 10 s) */
+    if (s_relearn == 1 && !rest && ++s_relearn_wait < 500) return;    /* not released yet: wait (up to 10 s) */
     s_relearn--;
     vx_in.relearn = (uint8_t)s_relearn;
     if (s_relearn) return;
-    /* das Ende: losgelassen? dann ist das die Mitte */
+    /* the end: released? then this is the centre */
     if (rest) {
         vx_set.cal_cx = x;
         vx_set.cal_cy = y;

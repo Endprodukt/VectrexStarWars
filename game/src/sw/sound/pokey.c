@@ -1,13 +1,13 @@
-/* (Vectrex-Port: aus Star Wars Enhanced src/sound/pokey.c. Der 17-Bit-Zaehler bitgepackt,
- * 16 KB statt 128 KB im SRAM der UVMC2; pokey_run gibt die Summe statt des Mittels, ohne
- * float.) */
+/* (Vectrex port: from Star Wars Enhanced src/sound/pokey.c. The 17-bit counter bit-packed,
+ * 16 KB instead of 128 KB in the SRAM of the UVMC2; pokey_run returns the sum instead of the
+ * mean, without float.) */
 #include "sound/pokey.h"
 
 #include <string.h>
 
 /* The polynomial counters, one bit per clock tick, made once. */
 static uint8_t poly4[15], poly5[31], poly9[511];
-static uint8_t poly17b[(131071 + 7) / 8];          /* ein Bit je Takt */
+static uint8_t poly17b[(131071 + 7) / 8];          /* one bit per tick */
 #define POLY17(i) ((poly17b[(i) >> 3] >> ((i) & 7)) & 1)
 static int polys_made;
 
@@ -26,7 +26,7 @@ static void make_polys(void)
     make_poly(poly4, 15, 4, 0, 1);
     make_poly(poly5, 31, 5, 0, 2);
     make_poly(poly9, 511, 9, 0, 4);
-    {   /* wie make_poly, aber in Bits */
+    {   /* like make_poly, but in bits */
         uint32_t r = (1u << 17) - 1;
         for (int i = 0; i < 131071; i++) {
             if (r & 1) poly17b[i >> 3] |= (uint8_t)(1u << (i & 7));
@@ -81,9 +81,9 @@ void pokey_write(pokey *p, unsigned reg, uint8_t value)
     }
 }
 
-/* The channel's divider has run out at clock tick p->ticks + off. (Vectrex-Port: die Lage
- * in den Zaehlern aus 32-Bit-Resten statt 64-Bit-Modulo, das auf dem Cortex-M33 eine
- * Bibliotheksfunktion waere.) */
+/* The channel's divider has run out at clock tick p->ticks + off. (Vectrex port: the position
+ * in the counters from 32-bit remainders instead of a 64-bit modulo, which would be a
+ * library call on the Cortex-M33.) */
 static void clock_channel(pokey *p, int ch, uint32_t off)
 {
     uint8_t c = p->audc[ch];
@@ -109,9 +109,9 @@ uint32_t pokey_run(pokey *p, unsigned ticks)
             continue;
         }
         if (vol == 0) {
-            /* (Vectrex-Port) stumm: der Teiler laeuft weiter, aber in einem Schritt statt Takt
-             * fuer Takt; was der stumme Kanal dabei an Flip-Flop und Rauschen erlebt, hoert
-             * niemand (spart auf Kern 0 der UVMC2 den groessten Teil der Rechenzeit). */
+            /* (Vectrex port) silent: the divider keeps running, but in one step instead of tick
+             * by tick; what the silent channel experiences in flip-flop and noise meanwhile,
+             * nobody hears (saves most of the CPU time on core 0 of the UVMC2). */
             uint32_t per = period(p, ch);
             if (p->counter[ch] > ticks) p->counter[ch] -= ticks;
             else p->counter[ch] = per - (ticks - p->counter[ch]) % per;

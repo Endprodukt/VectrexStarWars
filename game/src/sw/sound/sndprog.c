@@ -18,8 +18,8 @@
  * Line by line after the 1983 source; comments in capitals are the
  * original's. Names and addresses: sn_symbols.h, from the program's load
  * map. */
-/* (Vectrex-Port: aus Star Wars Enhanced src/sound/sndprog.c, ohne den Ersatz durch
- * Aufnahmen, sound/samples.h.) */
+/* (Vectrex port: from Star Wars Enhanced src/sound/sndprog.c, without the replacement by
+ * recordings, sound/samples.h.) */
 #include "sound/sndboard.h"
 #include "sound/sn_symbols.h"
 
