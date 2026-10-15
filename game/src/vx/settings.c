@@ -26,13 +26,14 @@ void vx_settings_apply_profile(vx_settings *s, int profile)
         s->stars = VX_STARS_ALL; s->plane = VX_PLANE_ALL; s->shield = VX_SHIELD_GAUGE;
         s->attract = VX_ATTRACT_FULL; s->budget = 0; s->trench = VX_TRENCH_FULL; s->occl = 0; s->depth = 0;
         break;
-    case VX_PROF_BALANCED:      /* the default: what is hardly missed is dropped; nose and guns stay
-                                 * (owner 2026-10-15: "the guns are missing" - they belong to the picture) */
-        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_ALL; s->shield = VX_SHIELD_BARS;
+    case VX_PROF_BALANCED:      /* the default: what is hardly missed is dropped; nose and guns stay, as
+                                 * outlines (owner 2026-10-15: "the guns are missing" - they belong to the
+                                 * picture; the full ones cost 11000 cycles, the outlines 5500) */
+        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_SIMPLE; s->shield = VX_SHIELD_BARS;
         s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = 1;
         break;
     case VX_PROF_SMOOTH:        /* as steady as possible */
-        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_ALL; s->shield = VX_SHIELD_BARS;
+        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_SIMPLE; s->shield = VX_SHIELD_BARS;
         s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = 1;
         break;
     default:

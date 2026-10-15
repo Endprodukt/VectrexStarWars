@@ -20,8 +20,17 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
   (am Automaten verlaesst das Fadenkreuz nie das Bild). **Am Geraet also einmal den Wizard des Kits laufen lassen
   und WIN X / WIN Y auf den Rand des Glases setzen**; danach passt jedes Spiel. SIZE X/Y im Menue SCREEN
   ueberschreiben das bei Bedarf; DEFAULTS setzt zurueck auf das Fenster.
-- Nase und Kanonen sind in allen Profilen AN (PLANE ALL): "Schnauze genau so raus wie die Fluegel" war eine
-  Beschwerde ueber das abgeschnittene Bild, keine Anweisung (Missverstaendnis 2026-10-14, bereinigt 2026-10-15).
+- Nase und Kanonen sind in allen Profilen an: "Schnauze genau so raus wie die Fluegel" war eine Beschwerde ueber
+  das abgeschnittene Bild, keine Anweisung (Missverstaendnis 2026-10-14, bereinigt 2026-10-15). Die vollen
+  ROM-Routinen kosten 191 Striche (11000 Zyklen, ein Drittel des Bildes); BALANCED/SMOOTH nehmen **NOSE AND GUNS =
+  SIMPLE** (Aussenkontur, Lauf, zwei Fluegelkanten: 96 Striche, rund 6000 Zyklen). Weltraum damit 28k, Graben 34k
+  im Mittel (ohne Kanonen 22k / 27k); ON ist waehlbar.
+- **Spielobjekte auf die Hoehe skaliert** (2026-10-15, "mit den einzelnen Objekten an den 3:4-Schirm anpassen"):
+  Schiffe, Schuesse, Fadenkreuz, Nase/Kanonen, Todesstern im Anflug und Explosion, Truemmer sind um ihren Anker
+  ky/ky0-mal groesser als auf einem 4:3-Bild gleicher Breite (bei 14500 x 17500: 1,6-fach); Text, Logo und
+  Anzeigen bleiben auf die Breite skaliert. Was ueber den Rahmen reicht, wird dort beschnitten (clip_dev).
+- Menue SCREEN entruempelt: nur SIZE X/Y, POSITION X/Y, HUD X/Y, DEFAULTS (VISIBLE WIDTH und HUD-Massstab
+  bleiben in der Datei, ohne Zeile).
 - Bildlage **VERTICAL auf dem ganzen Schirm** (2026-10-15, "als haetten wir 1983 fuer die Vectrex portiert"):
   die Positionen fuellen die hohe Roehre (das Fenster der Konsole), jedes Objekt (Schiff, Fadenkreuz, Schuss, Textzeile,
   Logo) behaelt um seinen Anker die Proportionen des Automaten; Linien ueber das Bild (Graben, Sterne, Laser,
@@ -63,9 +72,9 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 | Lauftext (06) | 13-30k | 33k | 5 % |
 | Anleitung (08, zwei Punkte je Seite) | 21k | 53k | 29 % |
 | Highscores (0C), Auswahl (0E) | 39-42k | 44k | immer (~36 Bilder/s) |
-| Weltraum (20) | 21k | 36k | 5 % |
-| Oberflaeche (26) | 19k | 33k | 5 % |
-| Graben Welle 1 (30) | 26k | 47k | 17 % |
+| Weltraum (20) | 28k (22k ohne Kanonen) | 46k | 46 % |
+| Oberflaeche (26) | 27k (21k) | 42k | 14 % |
+| Graben Welle 1 (30) | 34k (27k) | 54k | 81 % |
 | Initialen (0F/10) | 26,7k | 29k | 0 |
 
 ## Bekannte Grenzen und offene Fragen

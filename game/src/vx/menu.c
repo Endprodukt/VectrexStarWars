@@ -48,13 +48,15 @@ static const page PAGES[P_N] = {
     { "OPTIONS",  { L_PROFILE, L_ORIENT, L_GO_GRAPHICS, L_GO_CONTROLS, L_GO_SCREEN, L_GO_GAME, L_EXIT } },
     { "GRAPHICS", { L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_TRENCH, L_OCCL, L_DEPTH, L_BUDGET, L_BRIGHT, L_HZ, L_PACE, L_BACK } },
     { "CONTROLS", { L_INVERT, L_SENS, L_RECAL, L_BACK } },
-    { "SCREEN",   { L_ORIENT, L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_WIN_X, L_HUD_SX, L_HUD_SY, L_HUD_X, L_HUD_Y, L_SCREEN_RESET, L_BACK } },
+    /* SCREEN: only what fits the picture to the glass (owner 2026-10-15: "far too crowded, duplicate
+     * options"); VISIBLE WIDTH and the HUD scale stay in the file (win_x, hud_sx/sy), without a line */
+    { "SCREEN",   { L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_HUD_X, L_HUD_Y, L_SCREEN_RESET, L_BACK } },
     { "GAME",     { L_SOUND, L_VOLUME, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_BONUS, L_OPT_MUSIC, L_BACK } },
 };
 
 static const char *const PROFILE_NAME[VX_PROF_N] = { "ARCADE", "BALANCED", "SMOOTH", "CUSTOM" };
 static const char *const STARS_NAME[VX_STARS_N] = { "ALL", "HALF", "QUARTER", "OFF" };
-static const char *const PLANE_NAME[VX_PLANE_N] = { "ON", "GUNS ONLY", "NOSE ONLY", "OFF" };
+static const char *const PLANE_NAME[VX_PLANE_N] = { "ON", "GUNS ONLY", "NOSE ONLY", "OFF", "SIMPLE" };
 static const char *const SHIELD_NAME[VX_SHIELD_N] = { "GAUGE", "NUMBER", "BARS" };
 static const char *const ATTRACT_NAME[VX_ATTRACT_N] = { "FULL", "SHORT" };
 static const char *const TRENCH_NAME[VX_TRENCH_N] = { "FULL", "SIMPLE" };

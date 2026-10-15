@@ -225,8 +225,22 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
   Rand des Glases; unkalibriert 15500 quadratisch) minus 1/32 (render.c vx_pic_size). Der ASPECT des Kits
   (aspect_q8) wird in out() auf die Geraete-x-Achse angewandt (256 = nichts). HORIZONTAL: Automatenbreite auf
   der langen Achse, 4:3, soweit die kurze reicht. Am PC: SW_WIN="x,y", sonst 18000,20500. cfgver 4: alte
-  Dateien bekommen fuer beide Lagen 0 (auto). Nase und Kanonen in BALANCED/SMOOTH wieder AN (das "raus wie
-  die Fluegel" vom 2026-10-14 war eine Beschwerde, kein Wunsch).
+  Dateien bekommen fuer beide Lagen 0 (auto). Nase und Kanonen in BALANCED/SMOOTH wieder an (das "raus wie
+  die Fluegel" vom 2026-10-14 war eine Beschwerde, kein Wunsch). Solange das Kit unkalibriert ist (15500
+  quadratisch, kein Roehrenformat), gelten feste 14500 x 17500.
+- **Spielobjekte auf die Hoehe** (Besitzer, noch am 2026-10-15: "Backtracks-Screen ist vertikal, 3:4, du musst
+  das mit den einzelnen Objekten einpassen"): die Formabbildung der 3-D-Objekte (OBJECT, SHOT, XPLD, SITE,
+  PLANE, DSTAR 3/4; SB_BIG) ist kx * ky/ky0 quer und ky hoch, also die Hoehe des Schirms massgebend; die Handlung
+  spielte sich sonst in einem Band von 63 % der Hoehe ab (Fadenkreuzbereich des Automaten +-96 von 151,5
+  y-Einheiten). Text, Logo, Anzeigen, die Todessterne der Auswahlseite bleiben auf die Breite skaliert (eine
+  Zeile fuellt sie). Was ueber den Rahmen reicht (Kanonen in den Ecken), schneidet clip_dev in Ablenkeinheiten.
+- **NOSE AND GUNS = SIMPLE** (Standard): VWPLAN (gmath.c) setzt Haube und vier Kanonen als JSRL auf
+  VJSTBM/VJSTTL/TR/BL/BR, verschoben mit dem Fadenkreuz (+-5,5 bzw. +-4 Raster); 25 + 4 x 39..44 = 191 Striche,
+  11000 Zyklen. SIMPLE haelt je Routine eine feste Maske ueber den Strichindex (plane_keep in render.c; die
+  rechten Routinen sind Spiegel mit gleicher Reihenfolge): Haube 0-8 und 17-23, obere Kanonen 0, 6, 14-27,
+  34-37, untere 0, 5, 17-29, 37-41 = 96 Striche, rund 6000 Zyklen (viele Spruenge). Geometrie mit
+  Scratchpad-Skripten gun.py/gunpic.py aus dem Vektor-ROM gezeichnet (shots/v3/guns*.png).
+- Menue SCREEN auf SIZE X/Y, POSITION X/Y, HUD X/Y, DEFAULTS gekuerzt ("viel zu ueberladen, doppelte Optionen").
 - **Kommentare im Quelltext auf Englisch** (Vorgabe des Besitzers 2026-10-15), per Skript geprueft, dass sich
   dabei nur Kommentare aenderten (Code ohne Kommentare gehasht, vorher/nachher gleich; Ausnahme die fuenf
   Dateien des Layouts). Doku und Commits bleiben Deutsch.

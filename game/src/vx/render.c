@@ -53,6 +53,8 @@ static const sw_romset *s_rom;
 
 /* ── Mapping onto the Vectrex ────────────────────────────────────────────── */
 static int32_t s_kx, s_ky, s_ky0;   /* Q16: deflection units per x256; ky positions, ky0 shapes (4:3 of kx) */
+static int32_t s_kxf;               /* Q16: x of the BIG shapes (3-D objects), kx * ky / ky0: scaled to the height */
+static int32_t s_size_x, s_size_y;  /* the frame's half extents (clip of the mapped strokes) */
 static int32_t s_hkx, s_hky, s_hky0;    /* the same for the HUD (hud_sx, hud_sy) */
 static int32_t s_edge_l[2], s_edge_r[2];   /* limits across in x256, [0] playfield, [1] HUD */
 static int32_t s_dot_x, s_dot_y;    /* x256: shorter than this in both axes is a dot (DOT_LEN) */
@@ -118,6 +120,9 @@ static void map_setup(void)
     }
     if (s_kx < 1) s_kx = 1;
     if (s_ky0 < 1) s_ky0 = 1;
+    s_kxf = (int32_t)((int64_t)s_kx * s_ky / s_ky0);
+    s_size_x = size_x;
+    s_size_y = size_y;
     s_dot_x = (int32_t)(((int64_t)DOT_LEN << 16) / s_kx);
     s_dot_y = (int32_t)(((int64_t)DOT_LEN << 16) / s_ky0);
     /* The visible window across (win_x) as a limit in the arcade frame, separately for the
@@ -159,12 +164,16 @@ static void map_pos(int32_t x256, int32_t y256, int hud, int32_t *dx, int32_t *d
 }
 
 /* A point of an OBJECT: its anchor (ax, ay) takes the position, the point lies around it
- * with the arcade proportions. */
-static void map_obj(int32_t x256, int32_t y256, int32_t ax, int32_t ay, int hud, int32_t *dx, int32_t *dy)
+ * with the arcade proportions. big: a 3-D object (ship, shot, sight, gun, Death Star, debris),
+ * scaled to the HEIGHT of the tube (the picture's aspect is 3:4, so these are ky/ky0 times
+ * larger than on a 4:3 picture of the same width; owner 2026-10-15: "fit the individual
+ * objects to our screen size"); text, logo and HUD stay scaled to the width (a line of text
+ * fills it). What reaches over the frame is clipped at its edge (clip_dev). */
+static void map_obj(int32_t x256, int32_t y256, int32_t ax, int32_t ay, int hud, int big, int32_t *dx, int32_t *dy)
 {
     int32_t px, py;
     map_pos(ax, ay, hud, &px, &py);
-    const int32_t kx = hud ? s_hkx : s_kx, ky = hud ? s_hky0 : s_ky0;
+    const int32_t kx = hud ? s_hkx : (big ? s_kxf : s_kx), ky = hud ? s_hky0 : (big ? s_ky : s_ky0);
     *dx = px + (int32_t)(((int64_t)(x256 - ax) * kx) >> 16);
     *dy = py + (int32_t)(((int64_t)(y256 - ay) * ky) >> 16);
 }
@@ -172,7 +181,32 @@ static void map_obj(int32_t x256, int32_t y256, int32_t ax, int32_t ay, int hud,
 void vx_map(int32_t x256, int32_t y256, int hud, int32_t *dx, int32_t *dy) { map_pos(x256, y256, hud, dx, dy); }
 void vx_map_obj(int32_t x256, int32_t y256, int32_t ax, int32_t ay, int hud, int32_t *dx, int32_t *dy)
 {
-    map_obj(x256, y256, ax, ay, hud, dx, dy);
+    map_obj(x256, y256, ax, ay, hud, 0, dx, dy);
+}
+
+/* Cohen-Sutherland in deflection units against the frame (big objects at the edge reach over
+ * it; the SDK does not clip). 0: nothing left. */
+static int clip_dev(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1)
+{
+    const vx_pic *p = vx_cur_pic();
+    const int32_t l = p->off_x - s_size_x, r = p->off_x + s_size_x, b = p->off_y - s_size_y, t = p->off_y + s_size_y;
+#define OC(x, y) ((((x) < l) | (((x) > r) << 1) | (((y) < b) << 2) | (((y) > t) << 3)))
+    int c0 = OC(*x0, *y0), c1 = OC(*x1, *y1);
+    for (int guard = 0; guard < 8; guard++) {
+        if (!(c0 | c1)) return 1;
+        if (c0 & c1) return 0;
+        const int c = c0 ? c0 : c1;
+        const int64_t dx = (int64_t)*x1 - *x0, dy = (int64_t)*y1 - *y0;
+        int64_t x, y;
+        if (c & 8)      { y = t; x = *x0 + dx * (t - *y0) / dy; }
+        else if (c & 4) { y = b; x = *x0 + dx * (b - *y0) / dy; }
+        else if (c & 2) { x = r; y = *y0 + dy * (r - *x0) / dx; }
+        else            { x = l; y = *y0 + dy * (l - *x0) / dx; }
+        if (c == c0) { *x0 = (int32_t)x; *y0 = (int32_t)y; c0 = OC(*x0, *y0); }
+        else         { *x1 = (int32_t)x; *y1 = (int32_t)y; c1 = OC(*x1, *y1); }
+    }
+#undef OC
+    return 0;
 }
 
 /* A stroke to the SDK, in HORIZONTAL rotated 90 degrees clockwise like uvm2_draw_rotate of
@@ -273,6 +307,7 @@ uint16_t vx_tag_strokes[0x10000 >> 6 << 6];   /* measurement aid: strokes per ta
 #define SB_MAX     1024
 #define SB_SUBJECT 1                /* trench or panel: is hidden by force fields */
 #define SB_HUD     2                /* belongs to the HUD (its own mapping) */
+#define SB_BIG     4                /* a 3-D object: shape scaled to the height (map_obj) */
 typedef struct sstroke { int16_t x0, y0, x1, y1; uint8_t b, fl, wedge, sec; uint16_t bt; } sstroke;
 static sstroke s_sb[SB_MAX];
 static int s_sb_n;
@@ -387,6 +422,16 @@ static int sec_is_line(unsigned sec)
            sec == SW_TAG_STARSEC || sec == SW_TAG_INIT;
 }
 
+/* The 3-D objects, scaled to the height (map_obj): not the Death Stars of the choice page. */
+static int sec_is_big(unsigned sec, unsigned key)
+{
+    switch (sec) {
+    case SW_TAG_OBJECT: case SW_TAG_SHOT: case SW_TAG_XPLD: case SW_TAG_SITE: case SW_TAG_PLANE: return 1;
+    case SW_TAG_DSTAR: return key >= 3;
+    default: return 0;
+    }
+}
+
 /* The anchor of an object (x256): the centre of its box; for the X-wing's nose and guns the
  * point of the box nearest the picture centre, the tip, where the lasers start (they are
  * lines and take the position of the tip exactly). 0: no strokes yet. */
@@ -418,11 +463,12 @@ static void sb_map(sstroke *s)
     if (sec == SW_TAG_SPMESS) {
         /* the crawl (crawl_draw) is laid out as one picture: its lines keep their spacing and
          * perspective around the picture centre instead of spreading over the whole height */
-        map_obj(x0, y0, 0, 0, hud, &a, &c);
-        map_obj(x1, y1, 0, 0, hud, &d, &e);
+        map_obj(x0, y0, 0, 0, hud, 0, &a, &c);
+        map_obj(x1, y1, 0, 0, hud, 0, &d, &e);
     } else if (!sec_is_line(sec) && bt_anchor(ref, sec, &ax, &ay)) {
-        map_obj(x0, y0, ax, ay, hud, &a, &c);
-        map_obj(x1, y1, ax, ay, hud, &d, &e);
+        const int big = (s->fl & SB_BIG) != 0;
+        map_obj(x0, y0, ax, ay, hud, big, &a, &c);
+        map_obj(x1, y1, ax, ay, hud, big, &d, &e);
     } else {
         map_pos(x0, y0, hud, &a, &c);
         map_pos(x1, y1, hud, &d, &e);
@@ -447,6 +493,7 @@ static void sb_map(sstroke *s)
             c = ty + ((c - cy) * k >> 8); e = ty + ((e - cy) * k >> 8);
         }
     }
+    if (!clip_dev(&a, &c, &d, &e)) { s->b = 0; vx_rstats.clipped++; return; }
     s->x0 = clamp16(a); s->y0 = clamp16(c); s->x1 = clamp16(d); s->y1 = clamp16(e);
 }
 
@@ -491,14 +538,15 @@ static void stroke_raw(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
     sstroke st;
     st.x0 = q64(x0); st.y0 = q64(y0); st.x1 = q64(x1); st.y1 = q64(y1);
     st.b = (uint8_t)b;
-    st.fl = (uint8_t)(((s_sec == SW_TAG_TRENCH || s_sec == SW_TAG_PANEL) ? SB_SUBJECT : 0) | (s_hud ? SB_HUD : 0));
+    st.fl = (uint8_t)(((s_sec == SW_TAG_TRENCH || s_sec == SW_TAG_PANEL) ? SB_SUBJECT : 0) | (s_hud ? SB_HUD : 0) |
+                      (sec_is_big(s_sec, s_key) ? SB_BIG : 0));
     st.wedge = (uint8_t)wg;
     st.sec = (uint8_t)s_sec;
     st.bt = (uint16_t)s_bt_idx;
     if (s_sb_n >= SB_MAX) {
         vx_rstats.unsorted++;
         sb_map(&st);
-        sb_out(st.x0, st.y0, st.x1, st.y1, b, s_bt_idx);
+        if (st.b) sb_out(st.x0, st.y0, st.x1, st.y1, b, s_bt_idx);
         return;
     }
     s_sb[s_sb_n++] = st;
@@ -520,7 +568,7 @@ static void shield_bars(const sw_machine *m)
     map_pos(0, 0, 1, &tx, &ty);
     if (bt_anchor(ref, SW_TAG_SCORE, &ax, &ay)) {
         int32_t ux;
-        map_obj(ax, (int32_t)ref->by1 << 2, ax, ay, 1, &ux, &top);
+        map_obj(ax, (int32_t)ref->by1 << 2, ax, ay, 1, 0, &ux, &top);
     } else top = ty + 11000;
     const int32_t b = bright_of(7, 0x80);
     int32_t x = tx - (n - 1) * BAR_DX / 2;
@@ -1046,6 +1094,26 @@ static void bt_finish(void)
     }
 }
 
+/* ── Nose and guns of the X-wing, SIMPLE (setting plane; owner 2026-10-15: the guns belong to
+ * the picture, but the five ROM routines cost 191 strokes, 11000 cycles, a third of a frame).
+ * The routines (VJSTBM hood, VJSTTL/TR/BL/BR guns; vector ROM, fixed) are drawn stroke by stroke
+ * in ROM order; SIMPLE keeps, by index in the routine, the outer hood arc and the cockpit frame,
+ * and of a gun the two outer edges of the wing, the outline of the wing-tip pod and the barrel:
+ * 96 strokes instead of 191. Dropped are the pod's depth edges, the cap between wing and pod and
+ * the hood's inner arc (strokes listed with tools in docs/DESIGN.md, 2026-10-15). */
+static unsigned s_rt_addr, s_rt_i;      /* the routine a PLANE tag has called, and its stroke index */
+static int plane_keep(unsigned addr, unsigned i)
+{
+    uint64_t m;
+    if (addr == ((SW_VJSTBM & 0x1fffu) << 1))      m = 0x1ffull | (0x7full << 17);                   /* hood: 0-8, 17-23 */
+    else if (addr == ((SW_VJSTTL & 0x1fffu) << 1) || addr == ((SW_VJSTTR & 0x1fffu) << 1))
+        m = 1ull | (1ull << 6) | (0x3fffull << 14) | (0xfull << 34);                               /* top guns: 0, 6, 14-27, 34-37 */
+    else if (addr == ((SW_VJSTBL & 0x1fffu) << 1) || addr == ((SW_VJSTBR & 0x1fffu) << 1))
+        m = 1ull | (1ull << 5) | (0x1fffull << 17) | (0x1full << 37);                              /* bottom guns: 0, 5, 17-29, 37-41 */
+    else return 1;
+    return i < 64 && ((m >> i) & 1ull) != 0;
+}
+
 /* What a tag does with a bright stroke: 0 draw, 1 drop. Also whether it belongs to the
  * HUD, and how bright (s_dim). */
 static int tag_hidden(unsigned tag, int *hud)
@@ -1105,7 +1173,7 @@ static int tag_hidden(unsigned tag, int *hud)
         case VX_PLANE_GUNS: return key == 0;
         case VX_PLANE_NOSE: return key != 0;
         case VX_PLANE_OFF:  return 1;
-        default:            return 0;
+        default:            return 0;       /* ALL; SIMPLE keeps strokes by plane_keep */
         }
     case SW_TAG_SCORE:
         /* NUMBER: title and bar (3) gone; BARS: the digit (4) as well, shield_bars draws the strokes */
@@ -1315,6 +1383,7 @@ void vx_render_frame(const sw_machine *m)
                 s.x = s.y = 0;
                 continue;
             }
+            if (depth == 0 && s_sec == SW_TAG_PLANE) { s_rt_addr = target; s_rt_i = 0; }
             stack[sp & 3] = pc;
             sp++;
             pc = target;
@@ -1340,6 +1409,7 @@ void vx_render_frame(const sw_machine *m)
          * dropped, the interior of distant panels. */
         if (zz && !hidden && s.color) {
             int keep = 1;
+            if (s_sec == SW_TAG_PLANE && depth && vx_set.plane == VX_PLANE_SIMPLE && !plane_keep(s_rt_addr, s_rt_i++)) keep = 0;
             if (s_trench_simple && s_sec == SW_TAG_PANEL && (s_key >> 1) != 1) {
                 const int32_t ax = nx > s.x ? nx - s.x : s.x - nx, ay = ny > s.y ? ny - s.y : s.y - ny;
                 if (ax < TRENCH_MIN && ay < TRENCH_MIN) { keep = 0; vx_rstats.skipped++; }
