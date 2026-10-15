@@ -899,7 +899,7 @@ static int tag_hidden(unsigned tag, int *hud)
         if (phase_ins() && sec == SW_TAG_MESS && (key == SW_MS_FLI || key == SW_MS_STR)) return 1;
         /* die Meldungen der Initialeneingabe bis auf die Ueberschrift SHOOT YOUR INITIALS (HSZ;
          * Besitzer 2026-10-15: "noch ne Ueberschrift waere nett") */
-        if (phase_entry() && sec == SW_TAG_MESS && key != SW_MS_HSZ) return 1;
+        if (phase_entry() && sec == SW_TAG_MESS && key != SW_MS_HSZ && key != SW_MS_RF1) return 1;
         /* die Schildzahl in Punkt 1 ("FOR 6 COLLISIONS") ist eine Meldung fuer sich (FLZ + 1) */
         if (phase_ins() && sec == SW_TAG_MESS && key == SW_MS_FLZ + 1 && ins_first_shown() > INS_ITEM[0]) return 1;
         if (sec == SW_TAG_SPMESS) return 1;         /* der Lauftext kommt aus crawl_draw */
