@@ -133,6 +133,8 @@ void vx_host_frame(const sw_machine *m, int menu)
         vx_tag_dump();
     }
     if (!rc_done && getenv("SW_RCDUMP") && m->frames > (uint32_t)atoi(getenv("SW_RCDUMP"))) { rc_done = 1; vx_rc_dump(); }
+    static int mess_done;
+    if (!mess_done && getenv("SW_MESSDUMP") && m->rom) { extern void vx_mess_dump(const sw_machine *); mess_done = 1; vx_mess_dump(m); }
     /* SW_FORCEPHASE=frame,phase: set the game's phase in this frame (test of the Death Star
      * explosion: 0x11 in flight, phidx1 sets it up) */
     if (getenv("SW_FORCEPHASE")) {

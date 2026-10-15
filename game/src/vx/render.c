@@ -242,6 +242,9 @@ static int s_hud;                   /* the current stroke belongs to the HUD */
 static unsigned s_sec, s_key;       /* section and key of the current tag */
 static int s_trench_simple;         /* setting trench: interior of distant panels dropped */
 #define TRENCH_MIN (3 * 256)        /* shorter than 3 AVG units (x256); 2 was still a little too much for the owner (2026-10-15) */
+#define TURRET_MIN (8 * 256)        /* the wall guns (PANEL 4/5, model TDSWGA): their 9 detail edges of 16..64 model units
+                                     * against a body of 128..512 vanish until the gun is close ("draw the turrets simpler",
+                                     * owner 2026-10-15) */
 static int s_dim = 256;             /* brightness of the current piece in 1/256 (fading) */
 /* The logo draws its front bright and the depth edges darker (ZZ per vector): 243 brightness
  * changes in one frame, and every change breaks the chain (measured 2026-10-14: 191 instead
@@ -318,6 +321,8 @@ static int s_wg_n, s_wg_open = -1;
 static int s_occl;                  /* setting occl */
 static int s_bt_idx = -1;           /* index of the current tag in s_bt (bt_open), -1 none */
 static void sb_out(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b, int bt);
+static int s_crawl_seen, s_logo_t;  /* the crawl and the rising logo, see the attract section */
+#define LOGO_RISE 250               /* deflection units per frame: the crawl climbs about 70, the logo must get out of its way */
 static inline int16_t clamp16(int32_t v) { return (int16_t)(v > 32000 ? 32000 : (v < -32000 ? -32000 : v)); }
 static inline int16_t q64(int32_t v256) { return (int16_t)((v256 + 2) >> 2); }    /* x256 -> x64, fits int16 */
 
@@ -469,6 +474,7 @@ static void sb_map(sstroke *s)
         const int big = (s->fl & SB_BIG) != 0;
         map_obj(x0, y0, ax, ay, hud, big, &a, &c);
         map_obj(x1, y1, ax, ay, hud, big, &d, &e);
+        if (sec == SW_TAG_BANNER && s_crawl_seen) { c += s_logo_t * LOGO_RISE; e += s_logo_t * LOGO_RISE; }   /* the logo rises */
     } else {
         map_pos(x0, y0, hud, &a, &c);
         map_pos(x1, y1, hud, &d, &e);
@@ -781,11 +787,15 @@ static inline int32_t scaled(const avg_state *s, int d)
  *   - crawl: the logo fades out as soon as the text comes (LOGO_FADE frames instead of
  *     only with its zoom as on the arcade machine), and the stars behind it are gone.
  * The game computes unchanged; it is only not drawn. */
-#define LOGO_FADE 40            /* frames (0.8 s at 50 Hz) */
+/* The logo under the crawl (owner 2026-10-15): from the first line on it rises slowly out of
+ * the picture (LOGO_RISE deflection units per frame), and it fades only once the frame is over
+ * budget (the previous frame's cost, bt_plan), over LOGO_FADE frames. */
+#define LOGO_FADE 120           /* frames (2.4 s at 50 Hz); LOGO_RISE above the stroke buffer */
 static uint8_t s_phase;         /* phase of the game in this frame */
 static int s_short;             /* attract mode is shortened */
-static int s_crawl_seen;        /* the crawl was showing in the previous frame */
-static int s_logo_t;            /* frames since the crawl began */
+/* s_crawl_seen: the crawl was showing in the previous frame; s_logo_t: frames since it began */
+static int s_logo_dim = 256;    /* the logo's brightness, 1/256 */
+static int s_over;              /* the previous frame was over the budget */
 
 static int s_hiscore_seen;      /* the high score table was showing in the previous frame (also after the game, phase 0D/0E) */
 static int phase_hiscore(void) { return s_hiscore_seen || (s_phase >= SW_PHSHIS && s_phase <= SW_PHSHIS + 1); }
@@ -794,9 +804,9 @@ static int phase_attract(void) { return s_phase >= SW_PHSBNR && s_phase <= SW_PH
 
 /* Instruction page (phase INS): the lines are the messages FLI.. (0x0F title, then five
  * items of 3, 4, 3, 2 and 3 lines), they appear one after another. Shortened they stand on
- * THREE PAGES of two items (requirement 2026-10-14: 1+2, 3+4, 5): all five at once are
- * about 1550 strokes, two items up to 630. Shown is the page of the newest item; the title
- * and PULL TRIGGER TO START stay away. */
+ * TWO PAGES: items 1-3, then 4 and 5 (owner 2026-10-15; before: 1+2, 3+4, 5). All five at
+ * once are about 1550 strokes, items 1-3 about 900. Shown is the page of the newest item; the
+ * title and PULL TRIGGER TO START stay away. */
 static const uint8_t INS_ITEM[5] = { SW_MS_FLI + 1, SW_MS_FLI + 4, SW_MS_FLI + 8, SW_MS_FLI + 11, SW_MS_FLI + 13 };
 static unsigned s_ins_max;      /* highest line of the instructions in the previous frame */
 static int phase_ins(void) { return s_phase >= SW_PHSINS && s_phase <= SW_PHSINS + 1; }
@@ -805,7 +815,19 @@ static unsigned ins_first_shown(void)
 {
     unsigned k = 0;
     for (unsigned i = 0; i < 5; i++) if (s_ins_max >= INS_ITEM[i]) k = i;
-    return INS_ITEM[(k / 2) * 2];
+    return INS_ITEM[k < 3 ? 0 : 3];
+}
+/* The highest instruction line in the VG RAM's tags (both list buffers: the newer holds the
+ * highest). Known before drawing, so the frame of a page break does not draw both pages
+ * (measured 2026-10-15: 1069 strokes, over the command list). */
+static unsigned ins_scan(const sw_machine *m)
+{
+    unsigned mx = 0;
+    for (unsigned i = 0; i < 0x1800; i++) {
+        const unsigned t = m->vgtag[i], k = t & 0x3ff;
+        if (SW_TAG_SECTION(t) == SW_TAG_MESS && k >= INS_ITEM[0] && k <= SW_MS_FLZ && k > mx) mx = k;
+    }
+    return mx;
 }
 
 /* The explosion of the Death Star (VWXPLN, tag DSTAR 4): up to 63 concentric circles and
@@ -1043,6 +1065,7 @@ static void bt_plan(void)
     for (unsigned i = 0; i < BT_SIZE; i++) if (s_bt[i].used) total += s_bt[i].cost;
     const uint32_t budget = vx_set.hz == 60 ? BUDGET_60 : BUDGET_50;
     vx_budget_dropped = 0;
+    s_over = total > budget;
     for (unsigned i = 0; i < BT_SIZE; i++) s_bt[i].drop = 0;
     if (!vx_set.budget || total <= budget) return;
     while (total > budget) {
@@ -1153,11 +1176,16 @@ static int tag_hidden(unsigned tag, int *hud)
         if (phase_banner() && s_crawl_seen) {
             if (sec == SW_TAG_STAR) return 1;
             if (sec == SW_TAG_BANNER) {
-                if (s_logo_t >= LOGO_FADE) return 1;
-                s_dim = 256 - s_logo_t * 256 / LOGO_FADE;
+                if (s_logo_dim <= 0) return 1;
+                s_dim = s_logo_dim;
             }
         }
     }
+    /* The hint texts in flight (SHOOT FIREBALLS, SHOOT TIE FIGHTERS, AVOID CATWALKS, USE THE
+     * FORCE, and the tower count POINTS NEXT TOWER / TOWERS over the surface): up to 100 strokes
+     * each; off in BALANCED (owner 2026-10-15). What is shown once at the end of a wave stays. */
+    if (!vx_set.hints && sec == SW_TAG_MESS && (key == SW_MS_SFB || key == SW_MS_STF || key == SW_MS_ACW ||
+                                                key == SW_MS_USE || key == SW_MS_NXT || key == SW_MS_TWR)) return 1;
     switch (sec) {
     case SW_TAG_STAR: {
         unsigned star = key & 63;
@@ -1192,16 +1220,19 @@ static int tag_hidden(unsigned tag, int *hud)
  * the vanishing point; the near lines reach far over the edge while doing so.
  *
  * Here the same eight lines run evenly from bottom to top through a perspective window, as
- * in the film: never more than a good three at once (CRAWL_WIN spacings), softly faded in at
- * the bottom, getting smaller and softly faded out at the top, all in the same font size
- * (fitting the longest line), none wider than the screen.
+ * in the film, each long line broken at the space nearest its middle into two (owner
+ * 2026-10-15: "the text bigger": half lines take twice the font for the same strokes), never
+ * more than a good six half lines at once (CRAWL_WIN spacings), softly faded in at the
+ * bottom, getting smaller and softly faded out at the top, all in the same font size
+ * (fitting the longest half line), none wider than the screen.
  * The time comes from the game: BN_CNT counts the rounds of the banner up to 200h (then the
  * instructions follow), the first line starts at the first alarm (TSPMAL). Between two
  * rounds the count continues at the frame rate (20.5 rounds per second), so the text runs
  * at 50 Hz and ends with the phase. The game's own lines (SW_TAG_SPMESS) are not drawn;
  * each line here takes their tag (its anchor, its cost). */
 #define CRAWL_N      8              /* lines: SPMS1 .. SPMSZ - 1 */
-#define CRAWL_WIN    320            /* height of the window in 1/100 line spacings ("a little more", 2026-10-14: 300 -> 320; 340 were 42000 cycles) */
+#define CRAWL_SPLIT  16             /* longer lines are broken into two */
+#define CRAWL_WIN    640            /* height of the window in 1/100 half-line spacings (3.2 whole lines: "a little more", 2026-10-14; 340 whole were 42000 cycles) */
 #define CRAWL_FIT    244            /* the longest line fills 244/256 of the picture width */
 #define CRAWL_Y_BOT  (-128 * 256)   /* bottom of the window (x256) */
 #define CRAWL_Y_TOP  (70 * 256)     /* top of the window */
@@ -1228,6 +1259,27 @@ static int crawl_text(const sw_machine *m, unsigned msg, char *txt)
     return len;
 }
 
+/* The lines of the crawl as half lines: message, first character, length. */
+typedef struct crawl_line { uint8_t msg, start, len; } crawl_line;
+static int crawl_lines(const sw_machine *m, crawl_line *out)
+{
+    int n = 0;
+    char txt[CRAWL_CHARS];
+    for (int i = 0; i < CRAWL_N; i++) {
+        const int len = crawl_text(m, SW_SPMS1 + i, txt);
+        int cut = 0;
+        if (len > CRAWL_SPLIT) {
+            for (int d = 0; d < len / 2 && !cut; d++) {
+                if (txt[len / 2 - d] == ' ') cut = len / 2 - d;
+                else if (len / 2 + d < len && txt[len / 2 + d] == ' ') cut = len / 2 + d;
+            }
+        }
+        out[n].msg = (uint8_t)i; out[n].start = 0; out[n].len = (uint8_t)(cut ? cut : len); n++;
+        if (cut) { out[n].msg = (uint8_t)i; out[n].start = (uint8_t)(cut + 1); out[n].len = (uint8_t)(len - cut - 1); n++; }
+    }
+    return n;
+}
+
 static void crawl_draw(const sw_machine *m)
 {
     sw_machine *mm = (sw_machine *)m;
@@ -1241,21 +1293,23 @@ static void crawl_draw(const sw_machine *m)
     const int32_t t0 = (int32_t)sw_rom16(m, SW_TSPMAL) * 256;
     const int32_t T = 0x200 * 256 - t0;
     if (t < t0 || T <= 0) return;
-    /* spacing of two lines such that the last leaves the window exactly at the end */
-    const int32_t gap = (int32_t)((int64_t)T * 100 / ((CRAWL_N - 1) * 100 + CRAWL_WIN));
+    static crawl_line lines[2 * CRAWL_N];
+    const int nl = crawl_lines(m, lines);
+    /* spacing of two half lines such that the last leaves the window exactly at the end */
+    const int32_t gap = (int32_t)((int64_t)T * 100 / ((nl - 1) * 100 + CRAWL_WIN));
     const int32_t win = gap * CRAWL_WIN / 100;
     const int32_t u = t - t0;
 
-    /* one font size for all: the longest line fills CRAWL_FIT of the width */
+    /* one font size for all: the longest half line fills CRAWL_FIT of the width */
     char txt[CRAWL_CHARS];
     int longest = 1;
-    for (int i = 0; i < CRAWL_N; i++) { int l = crawl_text(m, SW_SPMS1 + i, txt); if (l > longest) longest = l; }
+    for (int i = 0; i < nl; i++) if (lines[i].len > longest) longest = lines[i].len;
     const int32_t s0 = (int32_t)(65280 * CRAWL_FIT / 256) / (longest * 24);   /* x256 per raw unit, at the very bottom */
 
     s_hud = 0;
     s_dim = 256;
     s_sec = SW_TAG_SPMESS;
-    for (int i = 0; i < CRAWL_N; i++) {
+    for (int i = 0; i < nl; i++) {
         const int32_t p = u - i * gap;
         if (p < 0 || p > win) continue;
         const int32_t q = (int32_t)((int64_t)p * 256 / win);                 /* 0 bottom .. 256 top */
@@ -1270,12 +1324,14 @@ static void crawl_draw(const sw_machine *m)
         if (q > 150) fade = fade * (256 - q) / (256 - 150);                  /* out at the top */
         const int br = bright_of(7, 0x80) * fade >> 8;
         if (br < BR_MIN) continue;
-        const int len = crawl_text(m, SW_SPMS1 + i, txt);
-        bt_open(SW_TAG(SW_TAG_SPMESS, SW_SPMS1 + i));
-        s_key = SW_SPMS1 + i;
+        crawl_text(m, SW_SPMS1 + lines[i].msg, txt);
+        const int len = lines[i].len;
+        const char *tp = txt + lines[i].start;
+        bt_open(SW_TAG(SW_TAG_SPMESS, SW_SPMS1 + lines[i].msg));
+        s_key = SW_SPMS1 + lines[i].msg;
         int32_t x = -(len * 24 * sc) / 2;
         for (int k = 0; k < len; k++) {
-            const unsigned w = glyph_word(txt[k]);
+            const unsigned w = glyph_word(tp[k]);
             rc_entry *g = ((w >> 13) == 5) ? rc_get((w & 0x1fff) << 1) : 0;
             if (g && g->ok) {
                 int32_t px = x, py = y;
@@ -1305,7 +1361,6 @@ void vx_render_frame(const sw_machine *m)
     unsigned stack[4] = { 0, 0, 0, 0 };
     unsigned tag = 0;
     int hidden = 0, crawl = 0, hisc = 0;
-    unsigned ins_max = 0;
     s_phase = RAM8((sw_machine *)m, SW_PHASE);
     s_short = vx_set.attract == VX_ATTRACT_SHORT;
     s_trench_simple = vx_set.trench == VX_TRENCH_SIMPLE;
@@ -1321,6 +1376,7 @@ void vx_render_frame(const sw_machine *m)
     /* Flight: phases 1D..3A (space through death) and the explosion of the Death Star
      * (DX1..DX3); everything else is a page. */
     s_fit = !((s_phase >= SW_PHSBGN && s_phase <= SW_PHSB0D + 1) || (s_phase >= SW_PHSDX1 && s_phase <= SW_PHSDX3 + 1));
+    s_ins_max = phase_ins() ? ins_scan(m) : 0;
     map_setup();
     bt_plan();
 
@@ -1340,8 +1396,6 @@ void vx_render_frame(const sw_machine *m)
                 if (s_bt_cur && s_bt_cur->drop) hidden = 1;
                 if (SW_TAG_SECTION(tag) == SW_TAG_SPMESS) crawl = 1;
                 if (SW_TAG_SECTION(tag) == SW_TAG_HISCORE && (tag & 0x3ff) < 0x3fe) hisc = 1;
-                if (SW_TAG_SECTION(tag) == SW_TAG_MESS && (tag & 0x3ff) >= INS_ITEM[0] && (tag & 0x3ff) <= SW_MS_FLZ &&
-                    (tag & 0x3ff) > ins_max) ins_max = tag & 0x3ff;
 #ifdef SW_HOST
                 s_cur_tag = tag;
 #endif
@@ -1412,7 +1466,8 @@ void vx_render_frame(const sw_machine *m)
             if (s_sec == SW_TAG_PLANE && depth && vx_set.plane == VX_PLANE_SIMPLE && !plane_keep(s_rt_addr, s_rt_i++)) keep = 0;
             if (s_trench_simple && s_sec == SW_TAG_PANEL && (s_key >> 1) != 1) {
                 const int32_t ax = nx > s.x ? nx - s.x : s.x - nx, ay = ny > s.y ? ny - s.y : s.y - ny;
-                if (ax < TRENCH_MIN && ay < TRENCH_MIN) { keep = 0; vx_rstats.skipped++; }
+                const int32_t lim = (s_key >> 1) == 2 ? TURRET_MIN : TRENCH_MIN;
+                if (ax < lim && ay < lim) { keep = 0; vx_rstats.skipped++; }
             }
             if (keep) stroke(s.x, s.y, nx, ny, bright_of(s_zz_flat ? 7 : zz, s.lum));
         }
@@ -1428,11 +1483,12 @@ done:
     sb_flush();
     bt_finish();
     s_hiscore_seen = hisc;
-    s_ins_max = phase_ins() ? ins_max : 0;
-    /* Crawl: from its first frame on the fading of the logo counts. */
+    /* Crawl: from its first frame on the logo rises, and fades while the frame is over budget. */
     s_crawl_seen = crawl && phase_banner();
-    if (s_crawl_seen) { if (s_logo_t < LOGO_FADE) s_logo_t++; }
-    else s_logo_t = 0;
+    if (s_crawl_seen) {
+        if (s_logo_t < 10000) s_logo_t++;
+        if (s_over && s_logo_dim > 0) s_logo_dim -= 256 / LOGO_FADE + 1;
+    } else { s_logo_t = 0; s_logo_dim = 256; }
     s_dim = 256;
 }
 
@@ -1516,6 +1572,16 @@ void vx_tag_dump(void)
         printf("tag %-8s %4u: %u\n", sec < 22 ? SEC[sec] : "?", t & 0x3ff, vx_tag_strokes[t]);
     }
     for (unsigned sec = 0; sec < 22; sec++) if (sum[sec]) printf("section %-8s %u\n", SEC[sec], sum[sec]);
+}
+/* Measurement aid on the PC: the texts of all messages (SW_MESSDUMP=1, host_plat.c). */
+void vx_mess_dump(const sw_machine *m)
+{
+    char txt[CRAWL_CHARS + 1];
+    for (unsigned k = 0; k < 0x70; k++) {
+        int n = crawl_text(m, k, txt);
+        txt[n] = 0;
+        printf("mess %02X: %s\n", k, txt);
+    }
 }
 /* Measurement aid on the PC: what lies in the routine cache (SW_RCDUMP=1, main.c). */
 void vx_rc_dump(void)

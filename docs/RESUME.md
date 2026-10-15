@@ -43,7 +43,7 @@ seine Stufen, also `profile 3,...` fuer Einzelwerte), `SW_TAGDUMP=bild,...` (Str
 Schrift), `SW_MODELDUMP=id,...` (Objektmodelle), `SW_FORCEPHASE=bild,phase` (z. B. `2700,0x11`: Explosion des
 Todessterns im Flug), `SW_FORCERAM=bild,adresse,wert` (z. B. `2560,0x4B15,4`: Welle 4 vor dem Graben, dann
 kommen Catwalks), `SW_SORT=0..5` (nur sw_cost: Sortier-Experimente; der Renderer sortiert selbst),
-`SW_WAV=datei` (Ton mitschreiben).
+`SW_WAV=datei` (Ton mitschreiben), `SW_MESSDUMP=1` (alle Meldungstexte mit Nummer).
 
 ## Auf die Karte
 

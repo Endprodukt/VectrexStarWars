@@ -31,6 +31,18 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
   Anzeigen bleiben auf die Breite skaliert. Was ueber den Rahmen reicht, wird dort beschnitten (clip_dev).
 - Menue SCREEN entruempelt: nur SIZE X/Y, POSITION X/Y, HUD X/Y, DEFAULTS (VISIBLE WIDTH und HUD-Massstab
   bleiben in der Datei, ohne Zeile).
+- **Fuenfter Durchgang (2026-10-15, nach dem Test mit richtiger Datei):**
+  - HINT TEXTS (GRAPHICS, in BALANCED/SMOOTH aus): SHOOT FIREBALLS, SHOOT TIE FIGHTERS, AVOID CATWALKS, USE THE
+    FORCE und der Turmzaehler ueber der Oberflaeche (POINTS NEXT TOWER / TOWERS) entfallen; CLEARED ALL LASER
+    TOWERS, der Bonus und alles, was einmal am Wellenende steht, bleibt.
+  - Geschuetze im Graben (PANEL 4/5) einfacher: Striche unter 8 Einheiten weg (die 9 Detailkanten des Modells),
+    bis das Geschuetz nah ist. Graben Welle 1 damit 30k im Mittel (war 34k).
+  - Anleitung auf ZWEI Seiten: Punkte 1-3, dann 4 und 5. Seite 1 voll sind 963 Striche, 69k Zyklen (22 Bilder/s),
+    11537 Befehle von 12288 - am Limit, deshalb wird die hoechste Zeile vor dem Zeichnen aus den Tags gelesen
+    (sonst zeichnete das Bild des Seitenwechsels beide Seiten: 1069 Striche, Liste voll).
+  - Lauftext in halben Zeilen (am Leerzeichen nahe der Mitte geteilt), doppelt so grosse Schrift, gleiche Kosten
+    (23k im Mittel); das Logo steigt ab der ersten Zeile mit 250 Einheiten je Bild nach oben hinaus und blendet
+    nur, solange das Vorbild ueber dem Budget lag (2,4 s).
 - Bildlage **VERTICAL auf dem ganzen Schirm** (2026-10-15, "als haetten wir 1983 fuer die Vectrex portiert"):
   die Positionen fuellen die hohe Roehre (das Fenster der Konsole), jedes Objekt (Schiff, Fadenkreuz, Schuss, Textzeile,
   Logo) behaelt um seinen Anker die Proportionen des Automaten; Linien ueber das Bild (Graben, Sterne, Laser,
@@ -70,11 +82,11 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 |---|---|---|---|
 | Logo (06) | 20k | 26k | 0 |
 | Lauftext (06) | 13-30k | 33k | 5 % |
-| Anleitung (08, zwei Punkte je Seite) | 21k | 53k | 29 % |
+| Anleitung (08, Seiten 1-3 und 4-5) | 29k | 69k | 44 % |
 | Highscores (0C), Auswahl (0E) | 39-42k | 44k | immer (~36 Bilder/s) |
-| Weltraum (20) | 28k (22k ohne Kanonen) | 46k | 46 % |
+| Weltraum (20) | 27k (22k ohne Kanonen) | 42k | 40 % |
 | Oberflaeche (26) | 27k (21k) | 42k | 14 % |
-| Graben Welle 1 (30) | 34k (27k) | 54k | 81 % |
+| Graben Welle 1 (30) | 30k (27k) | 44k | 49 % |
 | Initialen (0F/10) | 26,7k | 29k | 0 |
 
 ## Bekannte Grenzen und offene Fragen

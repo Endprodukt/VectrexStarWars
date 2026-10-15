@@ -25,16 +25,19 @@ void vx_settings_apply_profile(vx_settings *s, int profile)
     case VX_PROF_ARCADE:        /* everything as on the arcade machine: flickers where the picture is full */
         s->stars = VX_STARS_ALL; s->plane = VX_PLANE_ALL; s->shield = VX_SHIELD_GAUGE;
         s->attract = VX_ATTRACT_FULL; s->budget = 0; s->trench = VX_TRENCH_FULL; s->occl = 0; s->depth = 0;
+        s->hints = 1;
         break;
     case VX_PROF_BALANCED:      /* the default: what is hardly missed is dropped; nose and guns stay, as
                                  * outlines (owner 2026-10-15: "the guns are missing" - they belong to the
                                  * picture; the full ones cost 11000 cycles, the outlines 5500) */
         s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_SIMPLE; s->shield = VX_SHIELD_BARS;
         s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = 1;
+        s->hints = 0;           /* owner 2026-10-15: "unnecessary texts that cost a lot" */
         break;
     case VX_PROF_SMOOTH:        /* as steady as possible */
         s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_SIMPLE; s->shield = VX_SHIELD_BARS;
         s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = 1;
+        s->hints = 0;
         break;
     default:
         return;
@@ -85,6 +88,7 @@ static int fields(vx_settings *s, field *f)
     F("occl", occl, 0, 1);
     F("depth", depth, 0, 1);
     F("budget", budget, 0, 1);
+    F("hints", hints, 0, 1);
     F("bright", bright, 20, 127);
     F("hz", hz, 50, 60);
     F("orient", orient, 0, VX_ORIENT_N - 1);

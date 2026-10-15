@@ -32,7 +32,7 @@ enum {
     /* MAIN */
     L_PROFILE, L_ORIENT, L_GO_GRAPHICS, L_GO_CONTROLS, L_GO_SCREEN, L_GO_GAME, L_EXIT,
     /* GRAPHICS */
-    L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_TRENCH, L_OCCL, L_DEPTH, L_BUDGET, L_BRIGHT, L_HZ, L_PACE,
+    L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_HINTS, L_TRENCH, L_OCCL, L_DEPTH, L_BUDGET, L_BRIGHT, L_HZ, L_PACE,
     /* CONTROLS */
     L_INVERT, L_SENS, L_RECAL,
     /* SCREEN */
@@ -46,7 +46,7 @@ typedef struct page { const char *title; uint8_t lines[13]; } page;
 
 static const page PAGES[P_N] = {
     { "OPTIONS",  { L_PROFILE, L_ORIENT, L_GO_GRAPHICS, L_GO_CONTROLS, L_GO_SCREEN, L_GO_GAME, L_EXIT } },
-    { "GRAPHICS", { L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_TRENCH, L_OCCL, L_DEPTH, L_BUDGET, L_BRIGHT, L_HZ, L_PACE, L_BACK } },
+    { "GRAPHICS", { L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_HINTS, L_TRENCH, L_OCCL, L_DEPTH, L_BUDGET, L_BRIGHT, L_HZ, L_PACE, L_BACK } },
     { "CONTROLS", { L_INVERT, L_SENS, L_RECAL, L_BACK } },
     /* SCREEN: only what fits the picture to the glass (owner 2026-10-15: "far too crowded, duplicate
      * options"); VISIBLE WIDTH and the HUD scale stay in the file (win_x, hud_sx/sy), without a line */
@@ -127,6 +127,7 @@ static void change(sw_machine *m, int line, int d)
     case L_PLANE:   if (d) { vx_set.plane = step(vx_set.plane, d, 0, VX_PLANE_N - 1, 1); custom(); } break;
     case L_SHIELD:  if (d) { vx_set.shield = step(vx_set.shield, d, 0, VX_SHIELD_N - 1, 1); custom(); } break;
     case L_ATTRACT: if (d) { vx_set.attract = step(vx_set.attract, d, 0, VX_ATTRACT_N - 1, 1); custom(); } break;
+    case L_HINTS:   if (d) { vx_set.hints = !vx_set.hints; custom(); } break;
     case L_TRENCH:  if (d) { vx_set.trench = step(vx_set.trench, d, 0, VX_TRENCH_N - 1, 1); custom(); } break;
     case L_OCCL:    if (d) { vx_set.occl = !vx_set.occl; custom(); } break;
     case L_DEPTH:   if (d) { vx_set.depth = !vx_set.depth; custom(); } break;
@@ -201,6 +202,7 @@ static const char *label_of(const sw_machine *m, int line, char *val)
     case L_PLANE:       strcpy(val, PLANE_NAME[vx_set.plane]); return "NOSE AND GUNS";
     case L_SHIELD:      strcpy(val, SHIELD_NAME[vx_set.shield]); return "SHIELD";
     case L_ATTRACT:     strcpy(val, ATTRACT_NAME[vx_set.attract]); return "ATTRACT TEXT";
+    case L_HINTS:       strcpy(val, OFFON[vx_set.hints != 0]); return "HINT TEXTS";
     case L_TRENCH:      strcpy(val, TRENCH_NAME[vx_set.trench]); return "TRENCH DETAIL";
     case L_OCCL:        strcpy(val, OFFON[vx_set.occl != 0]); return "SOLID BARRIERS";
     case L_DEPTH:       strcpy(val, OFFON[vx_set.depth != 0]); return "DEPTH SHADING";

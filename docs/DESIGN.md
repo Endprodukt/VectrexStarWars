@@ -241,6 +241,25 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
   34-37, untere 0, 5, 17-29, 37-41 = 96 Striche, rund 6000 Zyklen (viele Spruenge). Geometrie mit
   Scratchpad-Skripten gun.py/gunpic.py aus dem Vektor-ROM gezeichnet (shots/v3/guns*.png).
 - Menue SCREEN auf SIZE X/Y, POSITION X/Y, HUD X/Y, DEFAULTS gekuerzt ("viel zu ueberladen, doppelte Optionen").
+
+## Fuenfter Durchgang (2026-10-15): Texte, Geschuetze, Anleitung, Logo und Lauftext
+
+- Meldungen im Flug, gemessen mit SW_MESSDUMP (Texte) und Tag-Dumps je Phase: Weltraum 4C SHOOT FIREBALLS, 4D
+  SHOOT TIE FIGHTERS; Graben 4C, 4F USE THE FORCE, 4E AVOID CATWALKS, 0E SHIELD GONE; Oberflaeche 40 POINTS NEXT
+  TOWER, 41 TOWERS, am Ende 42 CLEARED ALL LASER TOWERS, 43 50,000 FOR SHOOTING ALL TOWERS. Einstellung `hints`
+  (HINT TEXTS) blendet 4C/4D/4E/4F/40/41 aus (bis 110 Striche je Zeile), die Wellenend-Meldungen bleiben.
+- Geschuetze (PANEL 4/5, TDSWGA, 16 Punkte, 25 Kanten, SW_MODELDUMP=12): die Kanten 16-24 sind der Lauf (16..64
+  Modelleinheiten), der Koerper 128..512. Ein fester Kantenindex ist unsicher (mehrere Geschuetze je Tag, bjbclp
+  laesst Kanten aus), darum nach Bildschirmlaenge: TURRET_MIN 8 Einheiten (Paneele 3). Details erscheinen erst nah.
+- Anleitung: Seiten 1-3 / 4-5 (ins_first_shown). ins_scan liest die hoechste Zeile aus den Tags des VG-RAM (beide
+  Listenpuffer, die neuere hat die hoechste) VOR dem Zeichnen; mit dem Wert des Vorbilds zeichnete das Bild des
+  Seitenwechsels beide Seiten (1069 Striche, 12679 Befehle, ueber der Kapazitaet 12288). Seite 1 voll: 963
+  Striche, 69k Zyklen, 11537 Befehle - mehr Text passt nicht in die Liste.
+- Logo unter dem Lauftext: steigt ab der ersten Zeile mit LOGO_RISE 250 Einheiten je Bild (der Text klettert rund
+  70: mit 90 lief der Text durch das Logo, geprueft), blendet mit 256/LOGO_FADE je Bild, solange das Vorbild ueber
+  dem Budget lag (s_over aus bt_plan). Nach 2,4 s ist es weg.
+- Lauftext: Zeilen ueber 16 Zeichen am Leerzeichen nahe der Mitte geteilt (crawl_lines, bis 16 Halbzeilen),
+  Fenster 6,4 Halbzeilen (CRAWL_WIN 640): doppelt so grosse Schrift bei gleichen Strichen (23k im Mittel).
 - **Kommentare im Quelltext auf Englisch** (Vorgabe des Besitzers 2026-10-15), per Skript geprueft, dass sich
   dabei nur Kommentare aenderten (Code ohne Kommentare gehasht, vorher/nachher gleich; Ausnahme die fuenf
   Dateien des Layouts). Doku und Commits bleiben Deutsch.

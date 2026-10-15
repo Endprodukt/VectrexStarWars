@@ -60,6 +60,7 @@ typedef struct vx_settings {
     int32_t occl;           /* 1: the force fields in the trench hide what lies behind them (render.c) */
     int32_t depth;          /* 1: depth through brightness levels (objects by size, trench lines, stars) */
     int32_t budget;         /* 1: a picture over the 50 Hz budget is trimmed by rank (render.c) */
+    int32_t hints;          /* 1: the hint texts in flight (SHOOT FIREBALLS, USE THE FORCE, tower count ...) */
     int32_t bright;         /* brightness 40..127 (a stroke of normal arcade intensity) */
     int32_t hz;             /* 50 or 60 */
     /* Picture placement (owner's requirements 2026-10-15): VERTICAL, the Vectrex stands as
