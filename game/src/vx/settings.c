@@ -163,7 +163,9 @@ int vx_settings_load_from(const char *path)
         vx_settings_defaults(&def);
         vx_set.pic[VX_ORIENT_VERTICAL] = def.pic[VX_ORIENT_VERTICAL];
         vx_set.pic[VX_ORIENT_HORIZONTAL] = def.pic[VX_ORIENT_HORIZONTAL];
-        if (vx_set.cfgver < 2 && vx_set.shield == VX_SHIELD_NUMBER) vx_set.shield = VX_SHIELD_BARS;
+        /* the number was the default of the first builds and survived in a CUSTOM profile
+         * (owner 2026-10-15: "still a number instead of the bars") */
+        if (vx_set.shield == VX_SHIELD_NUMBER) vx_set.shield = VX_SHIELD_BARS;
         vx_set.cfgver = 4;
     }
     /* A chosen profile determines the savings; only CUSTOM takes them individually. */

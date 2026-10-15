@@ -73,13 +73,16 @@ static int32_t s_aspect = 256;  /* the console's aspect (kit calibration): devic
  * long axis, 4:3, as far as the short axis allows. So the whole picture, the sight included,
  * lies on the glass of every console that has been calibrated once (owner 2026-10-15: "the
  * sight never leaves the screen on the arcade machine"). */
+#define WIN_UNCAL  15500        /* the kit's window before its wizard has run (square: not a tube's shape) */
+#define DEF_WX     14500        /* then: a cautious portrait frame, to be fitted in the menu SCREEN */
+#define DEF_WY     17500
 void vx_pic_size(int orient, int32_t *sx, int32_t *sy)
 {
     const vx_pic *p = &vx_set.pic[orient == VX_ORIENT_HORIZONTAL];
     int32_t wx, wy, asp;
     vx_console_window(&wx, &wy, &asp);
-    wx -= wx / 32;
-    wy -= wy / 32;
+    if (wx == WIN_UNCAL && wy == WIN_UNCAL) { wx = DEF_WX; wy = DEF_WY; }   /* nobody has measured this tube yet */
+    else { wx -= wx / 32; wy -= wy / 32; }
     int32_t x = wx, y = wy;
     if (orient == VX_ORIENT_HORIZONTAL) {
         x = wy; y = wy * 3 / 4;

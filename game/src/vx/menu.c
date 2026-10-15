@@ -389,6 +389,10 @@ void vx_menu_frame(sw_machine *m)
         vx_text(-w / 2, 3600, size, 120, lab);
         if (val[0]) vx_text(-vx_text_width(size, val) / 2, 1800, size, 120, val);
         vx_text(-vx_text_width(size, t) / 2, -3000, size, 70, t);
+        {   /* what the pattern is for */
+            const char *h = "FIT THE FRAME TO THE GLASS";
+            vx_text(-vx_text_width(520, h) / 2, -4800, 520, 45, h);
+        }
         return;
     }
     vx_text(-vx_text_width(1150, t) / 2, y, 1150, 110, t);
