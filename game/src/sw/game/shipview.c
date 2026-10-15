@@ -96,7 +96,7 @@ static void s2vw(sw_machine *m)
 
     W16(SW_M_YP, 80);                       /* GET SHIP SIZE */
     sw_mgowt(m, SW_MSPERS);
-    W16(TMPSIZ, R16(SW_M_YP) + 10);         /* ADDIN CURSOR SIZE */
+    W16(TMPSIZ, R16(SW_M_YP) + 10 + m->hit_fudge);  /* ADDIN CURSOR SIZE (Vectrex port: plus hit_fudge) */
     d = sw_absd((uint16_t)(R16(SW_BJ_CX) - R16(SW_LZ_CX)));     /* OBJECT CENTER, LAZAR CENTER */
     W16(TMPXD, d);                          /* SAVE X DISTANCE */
     W16(TMPOCT, d);                         /* PREPARE FOR OCTAGON COLLISION DETECT */

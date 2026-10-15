@@ -42,8 +42,15 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
     = Punkte 4 und 5, sobald das Spiel Punkt 4 erreicht hat. Die Zeilen des Spiels werden nicht gezeichnet. Seite 1
     sind 963 Striche, 69k Zyklen (22 Bilder/s), 11323 Befehle von 12288: die Grenze der Liste.
   - Lauftext in halben Zeilen (am Leerzeichen nahe der Mitte geteilt), doppelt so grosse Schrift, gleiche Kosten
-    (23k im Mittel). Das Logo faehrt wie im Original zum Horizont zurueck (kleiner werdend, dunkler), aber in
-    2,4 s statt 9 s: ab der ersten Lauftextzeile, danach hat der Text das Bild allein.
+    (23k im Mittel). Das Logo faehrt wie im Original zum Horizont zurueck (in 2,5 s auf 31 %, oben im Bild),
+    erst dann beginnt der Text darunter (Obi-Wan kommt danach, nichts steht uebereinander). Klein bleibt es
+    stehen, nur mit seinen Vorderkanten (103 statt 544 Striche, rund 5k Zyklen), solange das Bild ins Budget
+    passt: gemessen rund 6 s Text neben dem Logo; das erste Bild ueber dem Budget startet das Ausblenden (1 s).
+  - Trefferzone der Gegner etwas groesser (GAME, HIT BOX = WIDER, Standard): im Spielkern (shipview.c, ground.c)
+    der Fadenkreuzradius 10 plus 6 Einheiten bei Schiffen, Bunkern und Tuermen; ARCADE waehlbar. Das ist die
+    einzige Abweichung vom bit-genauen Kern (Vorgabe des Besitzers 2026-10-15).
+  - Auf der Oberflaeche auch "50,000 FOR SHOOTING ALL TOWERS" weg (HINT TEXTS aus); CLEARED ALL LASER TOWERS
+    bleibt.
 - Bildlage **VERTICAL auf dem ganzen Schirm** (2026-10-15, "als haetten wir 1983 fuer die Vectrex portiert"):
   die Positionen fuellen die hohe Roehre (das Fenster der Konsole), jedes Objekt (Schiff, Fadenkreuz, Schuss, Textzeile,
   Logo) behaelt um seinen Anker die Proportionen des Automaten; Linien ueber das Bild (Graben, Sterne, Laser,

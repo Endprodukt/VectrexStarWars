@@ -159,11 +159,11 @@ static void grlzcl(sw_machine *m)
 
     /* NOW TEST UNROTATED VIDEO LOC: plus the RADIUS OF COLLISION and the
      * SITE RADIUS FOR FUDGE, against the UNROTATED LAZAR SITE LOCATION */
-    d = (uint16_t)(R16(SW_M_YT) + R16(SW_M_YP) + 10);
+    d = (uint16_t)(R16(SW_M_YT) + R16(SW_M_YP) + 10 + m->hit_fudge);   /* (Vectrex port: plus hit_fudge) */
     int32_t t = (int16_t)d - (int16_t)R16(SW_M_X0);
     if (t < 0) return;                      /* 1?TO ONE SIDE OF TOWER? */
     d = (uint16_t)((int16_t)(uint16_t)t >> 1);      /* THEN CHANGE DELTA DIAMETER TO RADIUS */
-    d = (uint16_t)(d - 10);                 /* SITE DIAMETER/2 FOR FUDGE */
+    d = (uint16_t)(d - 10 - m->hit_fudge);  /* SITE DIAMETER/2 FOR FUDGE (Vectrex port: plus hit_fudge) */
     if ((int16_t)d - (int16_t)R16(SW_M_YP) > 0) return;     /* 2?WITHIN BOTH BOUNDS? THEN A LEFT/RIGHT HIT! */
 
     /* NOW CHECK Z */
@@ -179,7 +179,7 @@ static void grlzcl(sw_machine *m)
     W16(SW_M_YP, 0x52 * UNIT);              /* HITE TO BUNKER ON TOP */
     sw_mgowt(m, SW_MSPERS);                 /* BLITZES ZP */
     /* LAZAR HITE, SITE RADIUS FOR FUDGE */
-    d = (uint16_t)(R16(SW_M_Y0) + 10 - R16(SW_M_ZT));
+    d = (uint16_t)(R16(SW_M_Y0) + 10 + m->hit_fudge - R16(SW_M_ZT));   /* (Vectrex port: plus hit_fudge) */
     if ((int16_t)d - (int16_t)R16(SW_M_YP) >= 0) {  /* 6?WITHIN BUNKER ON TOP? */
         if (R8(state_of(m, x)) & TYP_DM) return;    /* EXIT SINCE BUNKER ALREADY DAMAGED */
         nearest(m, SW_CL_BDS, SW_CL_BP, x);

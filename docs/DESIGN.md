@@ -258,10 +258,19 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
   ab dem Moment, in dem ins_scan in den Tags des VG-RAM Punkt 4 findet (beide Listenpuffer; so kennt das Bild den
   Stand ohne Verzoegerung). Die Schildzahl ("6".."9", FLZ+1..FLZ+4, welche in der Liste steht) kommt in die
   Luecke von Zeile 3. Seite 1: 963 Striche, 69k Zyklen, 11323 Befehle (Liste 12288) - mehr Text passt nicht.
-- Logo unter dem Lauftext ("wie im Original nach hinten wegfahren und ausblenden, zeitlich begrenzt"): VWBNNR
-  laesst es ab Runde 0x40 bis 0xF8 kleiner werden und dimmt es mit (9 s). Hier ab der ersten Lauftextzeile: in
-  sb_map um den Punkt (0, LOGO_HORIZON 40 Einheiten) auf LOGO_FAR 48/256 verkleinert und auf 0 gedimmt, linear
-  ueber LOGO_FADE 120 Bilder (2,4 s). Ein Steigen nach oben (Zwischenstand) war nicht gemeint.
+- Logo unter dem Lauftext ("wie im Original nach hinten wegfahren; Obi-Wan kommt danach; es muss nicht ganz weg,
+  rechne aus, wie lange es bleiben kann"): VWBNNR laesst es ab Runde 0x40 bis 0xF8 kleiner werden und dimmt es
+  mit (9 s). Hier ab dem ersten Lauftext-Alarm des Spiels (TSPMAL): in sb_map um (0, LOGO_HORIZON 100 Einheiten,
+  ueber dem Lauftextfenster, das bei +70 endet) auf LOGO_FAR 80/256 verkleinert, auf 192/256 gedimmt, LOGO_SHRINK
+  125 Bilder; der Lauftext beginnt CRAWL_DELAY 52 Runden spaeter (2,5 s), also darunter. Rechnung: das volle Logo
+  kostet rund 25k (544 Striche, die Laenge zaehlt nicht), eine halbe Zeile 3,5k, Budget 30k - neben dem vollen
+  Logo passt eine Zeile. Darum verliert das kleine Logo seine Kanten mit zz < 7 (nur die Vorderkanten bleiben:
+  103 Striche, rund 5k), dann passen gut fuenf halbe Zeilen daneben; gemessen bleibt es rund 6 s, bis das Bild
+  ueber dem Budget liegt (s_over aus bt_plan), dann LOGO_FADE 50 Bilder bis 0.
+- Trefferzone (Besitzer: "ein bisschen groesser, aber nicht viel"): sw_machine.hit_fudge (0 = Automat), in
+  shipview.c zum Fadenkreuzradius 10 der Schiffe und in ground.c zu dem der Bunker und Tuerme addiert;
+  SW_HIT_FUDGE 6 bei HIT BOX = WIDER (GAME, Standard). Markiert "(Vectrex port: plus hit_fudge)"; die einzige
+  Aenderung am Spielzustand gegenueber dem Automaten.
 - Lauftext: Zeilen ueber 16 Zeichen am Leerzeichen nahe der Mitte geteilt (crawl_lines, bis 16 Halbzeilen),
   Fenster 6,4 Halbzeilen (CRAWL_WIN 640): doppelt so grosse Schrift bei gleichen Strichen (23k im Mittel).
 - **Kommentare im Quelltext auf Englisch** (Vorgabe des Besitzers 2026-10-15), per Skript geprueft, dass sich

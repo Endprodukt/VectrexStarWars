@@ -18,6 +18,8 @@ Lies zuerst `docs/STATUS.md` (Stand, Fehler, Aufgaben), dann `docs/RESUME.md` (s
 - Spielcode nur in `game/src/`, ganzzahlig (kein float; soft-float auf der UVMC2). Der Spielkern (`src/sw/`) bleibt
   bit-genau das Original: Sparen, Kuerzen, Umsortieren passiert im Renderer (`src/vx/render.c`) ueber die Tags der
   Displayliste, nie im Spiel. Ausnahme: reine Tags (z. B. gas.c, Schild als Zahl) aendern nichts am Spielzustand.
+  Einzige gewollte Abweichung im Spielzustand: `sw_machine.hit_fudge` (Trefferzone, Vorgabe 2026-10-15), als
+  Option HIT BOX schaltbar, 0 = Automat.
 - Strahlbudget in BUSZYKLEN: 30000 je 50-Hz-Bild. Gemessen: rund 46 Zyklen je Rampe, die Laenge zaehlt kaum; ein
   Textstrich kostet mit seinem Sprung rund 80. Nach jeder Aenderung am Zeichnen `mingw32-make cost` und ein Lauf von
   `build/sw_cost.exe` (Attract und gespieltes Skript, docs/RESUME.md). `dropped` muss 0 bleiben.

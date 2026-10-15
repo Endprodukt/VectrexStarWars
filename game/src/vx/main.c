@@ -138,6 +138,7 @@ int main(void)
     vx_nvram_load(&s_m);
     s_m.yoke_exact = 1;                      /* like yoke_autocenter in the Enhanced build */
     s_m.steady = (uint8_t)vx_set.pace;
+    s_m.hit_fudge = vx_set.hitbox ? SW_HIT_FUDGE : 0;
     sw_sndboard_init(&s_snd, &s_m);
     sw_reset(&s_m);
     s_m.sound_board = 1;

@@ -38,7 +38,7 @@ enum {
     /* SCREEN */
     L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_WIN_X, L_HUD_SX, L_HUD_SY, L_HUD_X, L_HUD_Y, L_SCREEN_RESET,
     /* GAME */
-    L_OPT_BONUS, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_MUSIC, L_SOUND, L_VOLUME,
+    L_OPT_BONUS, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_MUSIC, L_SOUND, L_VOLUME, L_HITBOX,
     L_BACK
 };
 
@@ -51,7 +51,7 @@ static const page PAGES[P_N] = {
     /* SCREEN: only what fits the picture to the glass (owner 2026-10-15: "far too crowded, duplicate
      * options"); VISIBLE WIDTH and the HUD scale stay in the file (win_x, hud_sx/sy), without a line */
     { "SCREEN",   { L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_HUD_X, L_HUD_Y, L_SCREEN_RESET, L_BACK } },
-    { "GAME",     { L_SOUND, L_VOLUME, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_BONUS, L_OPT_MUSIC, L_BACK } },
+    { "GAME",     { L_SOUND, L_VOLUME, L_HITBOX, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_BONUS, L_OPT_MUSIC, L_BACK } },
 };
 
 static const char *const PROFILE_NAME[VX_PROF_N] = { "ARCADE", "BALANCED", "SMOOTH", "CUSTOM" };
@@ -145,6 +145,7 @@ static void change(sw_machine *m, int line, int d)
     case L_SENS:    vx_set.sens = step(vx_set.sens, d * 50, 500, 2000, 0); break;
     case L_RECAL:   if (!d) vx_input_reset_cal(); break;
     case L_SOUND:   if (d) vx_set.sound = !vx_set.sound; break;
+    case L_HITBOX:  if (d) { vx_set.hitbox = !vx_set.hitbox; m->hit_fudge = vx_set.hitbox ? SW_HIT_FUDGE : 0; } break;
     case L_VOLUME:  vx_set.volume = step(vx_set.volume, d * 16, 0, 256, 0); break;
     case L_SIZE_X: case L_SIZE_Y: {
         /* 0 in the settings = the console's window; stepping starts from the effective value */
@@ -214,6 +215,7 @@ static const char *label_of(const sw_machine *m, int line, char *val)
     case L_SENS:        return "SENSITIVITY";
     case L_RECAL:       return "RELEARN STICK";
     case L_SOUND:       strcpy(val, OFFON[vx_set.sound != 0]); return "SOUND";
+    case L_HITBOX:      strcpy(val, vx_set.hitbox ? "WIDER" : "ARCADE"); return "HIT BOX";
     case L_VOLUME:      return "VOLUME";
     case L_SIZE_X:      return "SIZE X";
     case L_SIZE_Y:      return "SIZE Y";

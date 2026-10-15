@@ -67,6 +67,7 @@ void vx_settings_defaults(vx_settings *s)
     s->invert_y = 0;
     s->sens = 1000;
     s->pace = 1;
+    s->hitbox = 1;          /* owner 2026-10-15: "the enemies' hit box a little larger, not much" */
     s->sound = 1;
     s->volume = 192;
 }
@@ -113,6 +114,7 @@ static int fields(vx_settings *s, field *f)
     F("invert_y", invert_y, 0, 1);
     F("sens", sens, 500, 2000);
     F("pace", pace, 0, 2);
+    F("hitbox", hitbox, 0, 1);
     F("sound", sound, 0, 1);
     F("volume", volume, 0, 256);
     F("cal_known", cal_known, 0, 1);

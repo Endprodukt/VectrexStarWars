@@ -322,7 +322,7 @@ static int s_occl;                  /* setting occl */
 static int s_bt_idx = -1;           /* index of the current tag in s_bt (bt_open), -1 none */
 static void sb_out(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b, int bt);
 static int s_crawl_seen, s_logo_f = 256;    /* the crawl, and the logo's size while it recedes (attract section) */
-#define LOGO_HORIZON (40 * 256)     /* x256: the point the logo recedes to (the arcade's VGLIMT horizon is above the logo) */
+#define LOGO_HORIZON (100 * 256)    /* x256: the point the logo recedes to, above the crawl's window (which ends at +70) */
 static inline int16_t clamp16(int32_t v) { return (int16_t)(v > 32000 ? 32000 : (v < -32000 ? -32000 : v)); }
 static inline int16_t q64(int32_t v256) { return (int16_t)((v256 + 2) >> 2); }    /* x256 -> x64, fits int16 */
 
@@ -792,18 +792,27 @@ static inline int32_t scaled(const avg_state *s, int d)
  *   - crawl: the logo fades out as soon as the text comes (LOGO_FADE frames instead of
  *     only with its zoom as on the arcade machine), and the stars behind it are gone.
  * The game computes unchanged; it is only not drawn. */
-/* The logo under the crawl (owner 2026-10-15: "recede into the distance and fade like the
- * original, but without the load lasting"): the arcade shrinks it from round 0x40 to 0xF8 and
- * dims it with the scale, about 9 s (VWBNNR in mess.c). Here, from the first line of the crawl,
- * it shrinks towards LOGO_HORIZON (sb_map) and dims, over LOGO_FADE frames; after that it is
- * gone, and the crawl has the frame to itself. */
-#define LOGO_FADE 120           /* frames (2.4 s at 50 Hz) */
-#define LOGO_FAR  48            /* 1/256: the size at the end */
+/* The logo under the crawl (owner 2026-10-15: "recede into the distance like the original;
+ * Obi-Wan comes after; it need not be gone completely - work out how long it can stay before
+ * the text is too much"): the arcade shrinks it from round 0x40 to 0xF8 and dims it with the
+ * scale, about 9 s (VWBNNR in mess.c). Here, from the arcade's first crawl alarm:
+ *   1. it shrinks towards LOGO_HORIZON (sb_map) to LOGO_FAR over LOGO_SHRINK frames and dims
+ *      to LOGO_DIM_FAR; the crawl's first line comes when that is done (CRAWL_DELAY), under it;
+ *   2. small, it loses its depth edges (zz < 7, half of its 544 strokes: 25k -> about 13k
+ *      cycles) and stays as long as the frame fits the budget: a half line of the crawl costs
+ *      about 3.5k, so four to five of them, about four seconds of text;
+ *   3. the first frame over budget (bt_plan, s_over) starts the fade, LOGO_FADE frames to 0. */
+#define LOGO_SHRINK 125         /* frames (2.5 s) */
+#define LOGO_FAR    80          /* 1/256: the size when it has receded (still legible) */
+#define LOGO_DIM_FAR 192        /* 1/256: its brightness then */
+#define LOGO_FADE   50          /* frames (1 s) */
 static uint8_t s_phase;         /* phase of the game in this frame */
 static int s_short;             /* attract mode is shortened */
 /* s_crawl_seen: the crawl was showing in the previous frame; s_logo_f: the logo's size, 1/256 */
 static int s_logo_t;            /* frames since the crawl began */
 static int s_logo_dim = 256;    /* the logo's brightness, 1/256 */
+static int s_logo_fade;         /* frames of the final fade so far (0: not started) */
+static int s_over;              /* the previous frame was over the budget */
 
 static int s_hiscore_seen;      /* the high score table was showing in the previous frame (also after the game, phase 0D/0E) */
 static int phase_hiscore(void) { return s_hiscore_seen || (s_phase >= SW_PHSHIS && s_phase <= SW_PHSHIS + 1); }
@@ -1068,6 +1077,7 @@ static void bt_plan(void)
     for (unsigned i = 0; i < BT_SIZE; i++) if (s_bt[i].used) total += s_bt[i].cost;
     const uint32_t budget = vx_set.hz == 60 ? BUDGET_60 : BUDGET_50;
     vx_budget_dropped = 0;
+    s_over = total > budget;
     for (unsigned i = 0; i < BT_SIZE; i++) s_bt[i].drop = 0;
     if (!vx_set.budget || total <= budget) return;
     while (total > budget) {
@@ -1184,7 +1194,8 @@ static int tag_hidden(unsigned tag, int *hud)
      * FORCE, and the tower count POINTS NEXT TOWER / TOWERS over the surface): up to 100 strokes
      * each; off in BALANCED (owner 2026-10-15). What is shown once at the end of a wave stays. */
     if (!vx_set.hints && sec == SW_TAG_MESS && (key == SW_MS_SFB || key == SW_MS_STF || key == SW_MS_ACW ||
-                                                key == SW_MS_USE || key == SW_MS_NXT || key == SW_MS_TWR)) return 1;
+                                                key == SW_MS_USE || key == SW_MS_NXT || key == SW_MS_TWR ||
+                                                key == SW_MS_RWD)) return 1;   /* RWD: 50,000 FOR SHOOTING ALL TOWERS */
     switch (sec) {
     case SW_TAG_STAR: {
         unsigned star = key & 63;
@@ -1238,6 +1249,7 @@ static int tag_hidden(unsigned tag, int *hud)
 #define CRAWL_CHARS  40
 #define CRAWL_TMESS  0xE894         /* TCMES TMESS, pointer to the message texts (like SW_L_TMESS in sw/game/m6809.h) */
 #define CRAWL_RATE_Q8 5250          /* rounds of the banner per second * 256 (12 interrupts at 246.09 Hz: 20.51) */
+#define CRAWL_DELAY  52             /* rounds (2.5 s): LOGO_FADE frames, the logo's way out */
 
 static unsigned glyph_word(char c);
 
@@ -1289,7 +1301,10 @@ static void crawl_draw(const sw_machine *m)
         if (s_cr_frac > 255) s_cr_frac = 255;   /* never beyond the next round */
     }
     const int32_t t = (int32_t)bn * 256 + s_cr_frac;
-    const int32_t t0 = (int32_t)sw_rom16(m, SW_TSPMAL) * 256;
+    /* the first line only once the logo has receded (CRAWL_DELAY rounds after the arcade's first
+     * alarm, which starts the logo's fade; owner 2026-10-15: "logo and text must not stand on
+     * top of each other, Obi-Wan comes after") */
+    const int32_t t0 = ((int32_t)sw_rom16(m, SW_TSPMAL) + CRAWL_DELAY) * 256;
     const int32_t T = 0x200 * 256 - t0;
     if (t < t0 || T <= 0) return;
     static crawl_line lines[2 * CRAWL_N];
@@ -1524,6 +1539,7 @@ void vx_render_frame(const sw_machine *m)
         if (zz && !hidden && s.color) {
             int keep = 1;
             if (s_sec == SW_TAG_PLANE && depth && vx_set.plane == VX_PLANE_SIMPLE && !plane_keep(s_rt_addr, s_rt_i++)) keep = 0;
+            if (s_sec == SW_TAG_BANNER && s_crawl_seen && s_logo_f < 128 && zz < 7) keep = 0;    /* the small logo: front only */
             if (s_trench_simple && s_sec == SW_TAG_PANEL && (s_key >> 1) != 1) {
                 const int32_t ax = nx > s.x ? nx - s.x : s.x - nx, ay = ny > s.y ? ny - s.y : s.y - ny;
                 const int32_t lim = (s_key >> 1) == 2 ? TURRET_MIN : TRENCH_MIN;
@@ -1544,13 +1560,16 @@ done:
     sb_flush();
     bt_finish();
     s_hiscore_seen = hisc;
-    /* Crawl: from its first frame on the logo recedes and fades. */
+    /* Crawl: from its first frame on the logo recedes; small, it stays until the frame is over
+     * budget, then it fades. */
     s_crawl_seen = crawl && phase_banner();
     if (s_crawl_seen) {
-        if (s_logo_t < LOGO_FADE) s_logo_t++;
-        s_logo_dim = 256 - s_logo_t * 256 / LOGO_FADE;
-        s_logo_f = 256 - s_logo_t * (256 - LOGO_FAR) / LOGO_FADE;
-    } else { s_logo_t = 0; s_logo_dim = 256; s_logo_f = 256; }
+        if (s_logo_t < LOGO_SHRINK) s_logo_t++;
+        s_logo_f = 256 - s_logo_t * (256 - LOGO_FAR) / LOGO_SHRINK;
+        s_logo_dim = 256 - s_logo_t * (256 - LOGO_DIM_FAR) / LOGO_SHRINK;
+        if (s_logo_t >= LOGO_SHRINK && (s_over || s_logo_fade)) { if (s_logo_fade < LOGO_FADE) s_logo_fade++; }
+        if (s_logo_fade) s_logo_dim = s_logo_dim * (LOGO_FADE - s_logo_fade) / LOGO_FADE;
+    } else { s_logo_t = 0; s_logo_dim = 256; s_logo_f = 256; s_logo_fade = 0; }
     s_dim = 256;
 }
 

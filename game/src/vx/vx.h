@@ -76,6 +76,7 @@ typedef struct vx_settings {
     int32_t sens;           /* per mille deflection: 1000 = full stick travel is full yoke travel */
     /* game */
     int32_t pace;           /* steady_frames: 1 arcade pace, 2 always 20.5/s, 0 like the 6809 */
+    int32_t hitbox;         /* 0 arcade, 1 a little wider (sw_machine.hit_fudge 6) */
     /* sound (sound board in C, via the UVMC2 jack) */
     int32_t sound;          /* 0 off, 1 on */
     int32_t volume;         /* 0..256 */
@@ -86,6 +87,8 @@ typedef struct vx_settings {
 } vx_settings;
 
 extern vx_settings vx_set;
+
+#define SW_HIT_FUDGE 6          /* the wider hit box: screen units added to the sight radius of 10 (the arcade's) */
 
 /* the calibration of the selected orientation */
 static inline vx_pic *vx_cur_pic(void) { return &vx_set.pic[vx_set.orient == VX_ORIENT_HORIZONTAL]; }
