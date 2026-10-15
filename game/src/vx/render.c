@@ -234,8 +234,8 @@ static int s_depth;
  * ENTRY_ROW um ihre Mitte; das Fadenkreuz geht mit dem Rahmen, damit es die Buchstaben trifft.
  * Mitten aus der Umgrenzung des vorigen Bildes (bt_ent). */
 static int s_entry;
-#define ENTRY_P   360           /* 1/256: der Rahmen (Lage der Buchstaben); +-100 -> +-112 Einheiten quer 
-#define ENTRY_G   352           /* 1/256: die Buchstaben selbst (zusammen 1,7-fach) */
+#define ENTRY_P   360           /* 1/256: der Rahmen (Lage der Buchstaben); +-100 -> +-112 Einheiten quer */
+#define ENTRY_G   352           /* 1/256: die Buchstaben selbst (zusammen 1,9-fach) */
 #define ENTRY_ROW 384           /* 1/256: die Zeile des Spielers */
 static int phase_entry(void);
 /* Nase und Kanonen des X-Wings (PLANE) in der Lage VERTICAL: das Bild ist quer beschnitten,
