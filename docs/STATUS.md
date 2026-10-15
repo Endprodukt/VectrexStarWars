@@ -37,12 +37,13 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
     TOWERS, der Bonus und alles, was einmal am Wellenende steht, bleibt.
   - Geschuetze im Graben (PANEL 4/5) einfacher: Striche unter 8 Einheiten weg (die 9 Detailkanten des Modells),
     bis das Geschuetz nah ist. Graben Welle 1 damit 30k im Mittel (war 34k).
-  - Anleitung auf ZWEI Seiten: Punkte 1-3, dann 4 und 5. Seite 1 voll sind 963 Striche, 69k Zyklen (22 Bilder/s),
-    11537 Befehle von 12288 - am Limit, deshalb wird die hoechste Zeile vor dem Zeichnen aus den Tags gelesen
-    (sonst zeichnete das Bild des Seitenwechsels beide Seiten: 1069 Striche, Liste voll).
+  - Anleitung als ZWEI STEHENDE SEITEN, vom Renderer selbst gezeichnet (ins_draw, Texte aus TMESS, Schrift aus dem
+    Routinen-Cache): Seite 1 = Punkte 1-3 komplett ab Beginn der Phase (mit der Schildzahl in Zeile 3), Seite 2
+    = Punkte 4 und 5, sobald das Spiel Punkt 4 erreicht hat. Die Zeilen des Spiels werden nicht gezeichnet. Seite 1
+    sind 963 Striche, 69k Zyklen (22 Bilder/s), 11323 Befehle von 12288: die Grenze der Liste.
   - Lauftext in halben Zeilen (am Leerzeichen nahe der Mitte geteilt), doppelt so grosse Schrift, gleiche Kosten
-    (23k im Mittel); das Logo steigt ab der ersten Zeile mit 250 Einheiten je Bild nach oben hinaus und blendet
-    nur, solange das Vorbild ueber dem Budget lag (2,4 s).
+    (23k im Mittel). Das Logo faehrt wie im Original zum Horizont zurueck (kleiner werdend, dunkler), aber in
+    2,4 s statt 9 s: ab der ersten Lauftextzeile, danach hat der Text das Bild allein.
 - Bildlage **VERTICAL auf dem ganzen Schirm** (2026-10-15, "als haetten wir 1983 fuer die Vectrex portiert"):
   die Positionen fuellen die hohe Roehre (das Fenster der Konsole), jedes Objekt (Schiff, Fadenkreuz, Schuss, Textzeile,
   Logo) behaelt um seinen Anker die Proportionen des Automaten; Linien ueber das Bild (Graben, Sterne, Laser,

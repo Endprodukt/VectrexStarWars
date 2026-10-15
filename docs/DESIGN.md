@@ -251,13 +251,17 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
 - Geschuetze (PANEL 4/5, TDSWGA, 16 Punkte, 25 Kanten, SW_MODELDUMP=12): die Kanten 16-24 sind der Lauf (16..64
   Modelleinheiten), der Koerper 128..512. Ein fester Kantenindex ist unsicher (mehrere Geschuetze je Tag, bjbclp
   laesst Kanten aus), darum nach Bildschirmlaenge: TURRET_MIN 8 Einheiten (Paneele 3). Details erscheinen erst nah.
-- Anleitung: Seiten 1-3 / 4-5 (ins_first_shown). ins_scan liest die hoechste Zeile aus den Tags des VG-RAM (beide
-  Listenpuffer, die neuere hat die hoechste) VOR dem Zeichnen; mit dem Wert des Vorbilds zeichnete das Bild des
-  Seitenwechsels beide Seiten (1069 Striche, 12679 Befehle, ueber der Kapazitaet 12288). Seite 1 voll: 963
-  Striche, 69k Zyklen, 11537 Befehle - mehr Text passt nicht in die Liste.
-- Logo unter dem Lauftext: steigt ab der ersten Zeile mit LOGO_RISE 250 Einheiten je Bild (der Text klettert rund
-  70: mit 90 lief der Text durch das Logo, geprueft), blendet mit 256/LOGO_FADE je Bild, solange das Vorbild ueber
-  dem Budget lag (s_over aus bt_plan). Nach 2,4 s ist es weg.
+- Anleitung (Besitzer: "Screen 1 Punkte 1-3, naechster Screen 4-5" als stehende Seiten, nicht Zeile fuer Zeile,
+  wie das Spiel sie alle 1,6 s nachschreibt): ins_draw zeichnet die Seiten selbst (Texte ueber TMESS wie der
+  Lauftext, Schrift aus dem Routinen-Cache, Zeilen 2,6 Glyphenhoehen auseinander, Block mittig, laengste Zeile
+  auf 240/256 der Breite); die Zeilen des Spiels (FLI+1..FLZ+4, Titel, PULL TRIGGER) sind ausgeblendet. Seite 2
+  ab dem Moment, in dem ins_scan in den Tags des VG-RAM Punkt 4 findet (beide Listenpuffer; so kennt das Bild den
+  Stand ohne Verzoegerung). Die Schildzahl ("6".."9", FLZ+1..FLZ+4, welche in der Liste steht) kommt in die
+  Luecke von Zeile 3. Seite 1: 963 Striche, 69k Zyklen, 11323 Befehle (Liste 12288) - mehr Text passt nicht.
+- Logo unter dem Lauftext ("wie im Original nach hinten wegfahren und ausblenden, zeitlich begrenzt"): VWBNNR
+  laesst es ab Runde 0x40 bis 0xF8 kleiner werden und dimmt es mit (9 s). Hier ab der ersten Lauftextzeile: in
+  sb_map um den Punkt (0, LOGO_HORIZON 40 Einheiten) auf LOGO_FAR 48/256 verkleinert und auf 0 gedimmt, linear
+  ueber LOGO_FADE 120 Bilder (2,4 s). Ein Steigen nach oben (Zwischenstand) war nicht gemeint.
 - Lauftext: Zeilen ueber 16 Zeichen am Leerzeichen nahe der Mitte geteilt (crawl_lines, bis 16 Halbzeilen),
   Fenster 6,4 Halbzeilen (CRAWL_WIN 640): doppelt so grosse Schrift bei gleichen Strichen (23k im Mittel).
 - **Kommentare im Quelltext auf Englisch** (Vorgabe des Besitzers 2026-10-15), per Skript geprueft, dass sich

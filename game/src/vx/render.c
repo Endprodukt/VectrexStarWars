@@ -321,8 +321,8 @@ static int s_wg_n, s_wg_open = -1;
 static int s_occl;                  /* setting occl */
 static int s_bt_idx = -1;           /* index of the current tag in s_bt (bt_open), -1 none */
 static void sb_out(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b, int bt);
-static int s_crawl_seen, s_logo_t;  /* the crawl and the rising logo, see the attract section */
-#define LOGO_RISE 250               /* deflection units per frame: the crawl climbs about 70, the logo must get out of its way */
+static int s_crawl_seen, s_logo_f = 256;    /* the crawl, and the logo's size while it recedes (attract section) */
+#define LOGO_HORIZON (40 * 256)     /* x256: the point the logo recedes to (the arcade's VGLIMT horizon is above the logo) */
 static inline int16_t clamp16(int32_t v) { return (int16_t)(v > 32000 ? 32000 : (v < -32000 ? -32000 : v)); }
 static inline int16_t q64(int32_t v256) { return (int16_t)((v256 + 2) >> 2); }    /* x256 -> x64, fits int16 */
 
@@ -474,7 +474,12 @@ static void sb_map(sstroke *s)
         const int big = (s->fl & SB_BIG) != 0;
         map_obj(x0, y0, ax, ay, hud, big, &a, &c);
         map_obj(x1, y1, ax, ay, hud, big, &d, &e);
-        if (sec == SW_TAG_BANNER && s_crawl_seen) { c += s_logo_t * LOGO_RISE; e += s_logo_t * LOGO_RISE; }   /* the logo rises */
+        if (sec == SW_TAG_BANNER && s_crawl_seen && s_logo_f < 256) {   /* the logo recedes to the horizon */
+            int32_t px, py;
+            map_pos(0, LOGO_HORIZON, 0, &px, &py);
+            a = px + ((a - px) * s_logo_f >> 8); d = px + ((d - px) * s_logo_f >> 8);
+            c = py + ((c - py) * s_logo_f >> 8); e = py + ((e - py) * s_logo_f >> 8);
+        }
     } else {
         map_pos(x0, y0, hud, &a, &c);
         map_pos(x1, y1, hud, &d, &e);
@@ -787,15 +792,18 @@ static inline int32_t scaled(const avg_state *s, int d)
  *   - crawl: the logo fades out as soon as the text comes (LOGO_FADE frames instead of
  *     only with its zoom as on the arcade machine), and the stars behind it are gone.
  * The game computes unchanged; it is only not drawn. */
-/* The logo under the crawl (owner 2026-10-15): from the first line on it rises slowly out of
- * the picture (LOGO_RISE deflection units per frame), and it fades only once the frame is over
- * budget (the previous frame's cost, bt_plan), over LOGO_FADE frames. */
-#define LOGO_FADE 120           /* frames (2.4 s at 50 Hz); LOGO_RISE above the stroke buffer */
+/* The logo under the crawl (owner 2026-10-15: "recede into the distance and fade like the
+ * original, but without the load lasting"): the arcade shrinks it from round 0x40 to 0xF8 and
+ * dims it with the scale, about 9 s (VWBNNR in mess.c). Here, from the first line of the crawl,
+ * it shrinks towards LOGO_HORIZON (sb_map) and dims, over LOGO_FADE frames; after that it is
+ * gone, and the crawl has the frame to itself. */
+#define LOGO_FADE 120           /* frames (2.4 s at 50 Hz) */
+#define LOGO_FAR  48            /* 1/256: the size at the end */
 static uint8_t s_phase;         /* phase of the game in this frame */
 static int s_short;             /* attract mode is shortened */
-/* s_crawl_seen: the crawl was showing in the previous frame; s_logo_t: frames since it began */
+/* s_crawl_seen: the crawl was showing in the previous frame; s_logo_f: the logo's size, 1/256 */
+static int s_logo_t;            /* frames since the crawl began */
 static int s_logo_dim = 256;    /* the logo's brightness, 1/256 */
-static int s_over;              /* the previous frame was over the budget */
 
 static int s_hiscore_seen;      /* the high score table was showing in the previous frame (also after the game, phase 0D/0E) */
 static int phase_hiscore(void) { return s_hiscore_seen || (s_phase >= SW_PHSHIS && s_phase <= SW_PHSHIS + 1); }
@@ -803,23 +811,18 @@ static int phase_banner(void)  { return s_phase >= SW_PHSBNR && s_phase <= SW_PH
 static int phase_attract(void) { return s_phase >= SW_PHSBNR && s_phase <= SW_PHSHIS + 1; }
 
 /* Instruction page (phase INS): the lines are the messages FLI.. (0x0F title, then five
- * items of 3, 4, 3, 2 and 3 lines), they appear one after another. Shortened they stand on
- * TWO PAGES: items 1-3, then 4 and 5 (owner 2026-10-15; before: 1+2, 3+4, 5). All five at
- * once are about 1550 strokes, items 1-3 about 900. Shown is the page of the newest item; the
- * title and PULL TRIGGER TO START stay away. */
+ * items of 3, 4, 3, 2 and 3 lines, then the shield count "6".."9" for line 3), the game adds
+ * them one after another, about every 1.6 s. Shortened (owner 2026-10-15: "page 1 items 1-3,
+ * then page 2 items 4 and 5", standing pages) the game's lines are not drawn at all; ins_draw
+ * draws page 1 complete from the start of the phase and page 2 once the game has reached
+ * item 4 (ins_scan). Page 1 is 963 strokes, 69k cycles and 11537 commands: the limit of the
+ * command list. The title and PULL TRIGGER TO START stay away. */
 static const uint8_t INS_ITEM[5] = { SW_MS_FLI + 1, SW_MS_FLI + 4, SW_MS_FLI + 8, SW_MS_FLI + 11, SW_MS_FLI + 13 };
-static unsigned s_ins_max;      /* highest line of the instructions in the previous frame */
+static unsigned s_ins_max;      /* highest line of the instructions the game has written */
 static int phase_ins(void) { return s_phase >= SW_PHSINS && s_phase <= SW_PHSINS + 1; }
 static int phase_entry(void) { return s_phase >= SW_PHSENT && s_phase <= SW_PHSENT + 1; }
-static unsigned ins_first_shown(void)
-{
-    unsigned k = 0;
-    for (unsigned i = 0; i < 5; i++) if (s_ins_max >= INS_ITEM[i]) k = i;
-    return INS_ITEM[k < 3 ? 0 : 3];
-}
 /* The highest instruction line in the VG RAM's tags (both list buffers: the newer holds the
- * highest). Known before drawing, so the frame of a page break does not draw both pages
- * (measured 2026-10-15: 1069 strokes, over the command list). */
+ * highest). Known before drawing. */
 static unsigned ins_scan(const sw_machine *m)
 {
     unsigned mx = 0;
@@ -1065,7 +1068,6 @@ static void bt_plan(void)
     for (unsigned i = 0; i < BT_SIZE; i++) if (s_bt[i].used) total += s_bt[i].cost;
     const uint32_t budget = vx_set.hz == 60 ? BUDGET_60 : BUDGET_50;
     vx_budget_dropped = 0;
-    s_over = total > budget;
     for (unsigned i = 0; i < BT_SIZE; i++) s_bt[i].drop = 0;
     if (!vx_set.budget || total <= budget) return;
     while (total > budget) {
@@ -1163,15 +1165,12 @@ static int tag_hidden(unsigned tag, int *hud)
         /* In attract mode only every eighth star (8 instead of 64): a few should be visible,
          * but the picture stays complete (requirement 2026-10-14). */
         if (sec == SW_TAG_STAR && (phase_attract() || phase_hiscore()) && (key & 7) != 0) return 1;
-        if (phase_ins() && sec == SW_TAG_MESS && key >= INS_ITEM[0] && key < ins_first_shown()) return 1;
-        /* Title (FLIGHT INSTRUCTIONS TO RED FIVE) and PULL TRIGGER TO START gone: the longest
-         * item (2nd, four lines) alone is about 360 strokes, more does not fit steadily. */
-        if (phase_ins() && sec == SW_TAG_MESS && (key == SW_MS_FLI || key == SW_MS_STR)) return 1;
+        /* the instructions: the game's lines (items, shield count), the title and PULL TRIGGER
+         * TO START are not drawn; ins_draw draws the pages */
+        if (phase_ins() && sec == SW_TAG_MESS && ((key >= INS_ITEM[0] && key <= SW_MS_FLZ + 4) || key == SW_MS_FLI || key == SW_MS_STR)) return 1;
         /* the messages of the initials entry except the heading SHOOT YOUR INITIALS (HSZ;
          * owner 2026-10-15: "a heading would be nice") */
         if (phase_entry() && sec == SW_TAG_MESS && key != SW_MS_HSZ && key != SW_MS_RF1) return 1;
-        /* the shield count in item 1 ("FOR 6 COLLISIONS") is a message of its own (FLZ + 1) */
-        if (phase_ins() && sec == SW_TAG_MESS && key == SW_MS_FLZ + 1 && ins_first_shown() > INS_ITEM[0]) return 1;
         if (sec == SW_TAG_SPMESS) return 1;         /* the crawl comes from crawl_draw */
         if (phase_banner() && s_crawl_seen) {
             if (sec == SW_TAG_STAR) return 1;
@@ -1350,6 +1349,67 @@ static void crawl_draw(const sw_machine *m)
     s_sec = SW_TAG_NONE;
 }
 
+/* ── The instruction pages, drawn here (ATTRACT TEXT = SHORT) ──────────────────────────────
+ * Page 1: items 1-3 (ten lines, a blank line between items), page 2: items 4 and 5. One font
+ * size, the longest line fills INS_FIT of the width; rows INS_ROW glyph heights apart on the
+ * tube, the block centred. The shield count the game shows inside line 3 ("FOR 6 COLLISIONS")
+ * is the message FLZ+1..FLZ+4 that is in the list: put into the blanks of the line. Each line
+ * takes the tag of the game's message (its anchor, its cost). */
+#define INS_FIT 240
+#define INS_ROW 26              /* row spacing in 1/10 glyph heights */
+static int s_glyph_h, s_glyph_adv;
+static void ins_draw(const sw_machine *m)
+{
+    static const uint8_t ROWS1[12] = { SW_MS_FLI + 1, SW_MS_FLI + 2, SW_MS_FLI + 3, 0, SW_MS_FLI + 4, SW_MS_FLI + 5,
+                                       SW_MS_FLI + 6, SW_MS_FLI + 7, 0, SW_MS_FLI + 8, SW_MS_FLI + 9, SW_MS_FLI + 10 };
+    static const uint8_t ROWS2[6]  = { SW_MS_FLI + 11, SW_MS_FLI + 12, 0, SW_MS_FLI + 13, SW_MS_FLI + 14, SW_MS_FLI + 15 };
+    const int page2 = s_ins_max >= INS_ITEM[3];
+    const uint8_t *rows = page2 ? ROWS2 : ROWS1;
+    const int nrows = page2 ? 6 : 12;
+    char txt[CRAWL_CHARS], digit = 0;
+    for (unsigned i = 0; i < 0x1800 && !digit; i++) {
+        const unsigned t = m->vgtag[i], k = t & 0x3ff;
+        if (SW_TAG_SECTION(t) == SW_TAG_MESS && k > SW_MS_FLZ && k <= SW_MS_FLZ + 4 && crawl_text(m, k, txt) > 0) digit = txt[0];
+    }
+    int longest = 1;
+    for (int r = 0; r < nrows; r++) if (rows[r]) { const int l = crawl_text(m, rows[r], txt); if (l > longest) longest = l; }
+    const int32_t sc = (int32_t)(65280 * INS_FIT / 256) / (longest * 24);    /* x256 per raw unit */
+    const int32_t glyph = s_glyph_h * sc;                                      /* x256, drawn with the shape scale */
+    const int32_t row = (int32_t)(((int64_t)glyph * INS_ROW / 10 * s_ky0) / (s_ky > 0 ? s_ky : 1));   /* in position units */
+    int32_t y = (nrows - 1) * row / 2;
+    const int32_t x0 = -(longest * 24 * sc) / 2;
+    const int br = bright_of(7, 0x80);
+    s_hud = 0;
+    s_dim = 256;
+    s_sec = SW_TAG_MESS;
+    for (int r = 0; r < nrows; r++, y -= row) {
+        if (!rows[r]) continue;
+        const int len = crawl_text(m, rows[r], txt);
+        if (rows[r] == SW_MS_FLI + 3 && digit)
+            for (int k = 1; k + 1 < len; k++) if (txt[k - 1] == ' ' && txt[k] == ' ' && txt[k + 1] == ' ') { txt[k] = digit; break; }
+        bt_open(SW_TAG(SW_TAG_MESS, rows[r]));
+        s_key = rows[r];
+        int32_t x = x0;
+        for (int k = 0; k < len; k++) {
+            const unsigned w = glyph_word(txt[k]);
+            rc_entry *g = ((w >> 13) == 5) ? rc_get((w & 0x1fff) << 1) : 0;
+            if (g && g->ok) {
+                int32_t px = x, py = y;
+                for (unsigned it = 0; it < g->n; it++) {
+                    const rc_item *ri = &s_rci[g->first + it];
+                    const int32_t nx = x + ri->x * sc, ny = y + ri->y * sc;
+                    if (ri->zz) stroke(px, py, nx, ny, br);
+                    px = nx; py = ny;
+                }
+            }
+            x += 24 * sc;
+        }
+    }
+    bt_close();
+    s_bt_idx = -1;
+    s_sec = SW_TAG_NONE;
+}
+
 void vx_render_frame(const sw_machine *m)
 {
     memset(&vx_rstats, 0, sizeof vx_rstats);
@@ -1479,16 +1539,18 @@ done:
     bt_close();
     s_bt_idx = -1;
     if (s_short && phase_banner()) crawl_draw(m);
+    if (s_short && phase_ins()) ins_draw(m);
     if (vx_set.shield == VX_SHIELD_BARS && !hidden_hud_phase()) shield_bars(m);
     sb_flush();
     bt_finish();
     s_hiscore_seen = hisc;
-    /* Crawl: from its first frame on the logo rises, and fades while the frame is over budget. */
+    /* Crawl: from its first frame on the logo recedes and fades. */
     s_crawl_seen = crawl && phase_banner();
     if (s_crawl_seen) {
-        if (s_logo_t < 10000) s_logo_t++;
-        if (s_over && s_logo_dim > 0) s_logo_dim -= 256 / LOGO_FADE + 1;
-    } else { s_logo_t = 0; s_logo_dim = 256; }
+        if (s_logo_t < LOGO_FADE) s_logo_t++;
+        s_logo_dim = 256 - s_logo_t * 256 / LOGO_FADE;
+        s_logo_f = 256 - s_logo_t * (256 - LOGO_FAR) / LOGO_FADE;
+    } else { s_logo_t = 0; s_logo_dim = 256; s_logo_f = 256; }
     s_dim = 256;
 }
 
