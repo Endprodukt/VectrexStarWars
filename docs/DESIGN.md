@@ -178,3 +178,12 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
   ROM-Routinen bei depth > 0), die Zeile um ENTRY_ROW, das Fadenkreuz mit dem Rahmen (es waehlt die
   Buchstaben). Ergebnis 186 Striche, 14,5k. Test: SW_FORCERAM=3000,0x485C,0x99 (Punktzahl 99 Mio.).
 - **Nase und Kanonen in VERTICAL**: PLANE um die untere Bildmitte mit win_x/size_x verkleinert (0,65).
+- **VERTICAL nativ** (2026-10-15; vorher beschnitten mit Sichtfenster, Seiten eingepasst, Nase/Kanonen extra
+  verkleinert - "nicht nativ eingebunden": Laser kamen nicht aus den Kanonen, im Level-Select war das Cockpit
+  doppelt verkleinert, Fadenkreuz und Schuesse konnten ausserhalb liegen): size 16500 x 12375, win_x 0, keine
+  Sonderbehandlung mehr. Eine Abbildung fuer alles; der Preis ist die kleinere Darstellung (85 % der
+  HORIZONTAL-Groesse). hud_y 3500 nutzt den Platz ueber dem Spielfeld. cfgver in der Einstellungsdatei, damit
+  alte Dateien angepasst werden.
+- **Schild als Striche** (shield_bars in render.c): S.GAS Striche von 700 Einheiten, 450 auseinander, oben in der
+  Mitte auf der Hoehe der Punkteanzeige (Umgrenzung des SCORE-Tags im vorigen Bild); Titel, Balken und Ziffer
+  des Automaten weg, SHIELDS GONE bleibt.

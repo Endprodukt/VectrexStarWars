@@ -12,7 +12,11 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
   **Eine Sortierung der Zuege (gierig im Gitter, -15 % Zyklen am PC) war auf der Konsole "komplett wobbly"
   (Besitzer, 2026-10-14) und ist wieder raus**: die Reihenfolge bestimmt den Strahlweg, und eine, die sich
   mit jeder Bewegung aendert, verschiebt die Linien von Bild zu Bild. Das Kit warnt davor (Invariante 4).
-- Bildlage VERTICAL (unverzerrt, Hoehe fuellt, quer beschnitten; Seiten passen ganz) / HORIZONTAL (gedreht).
+- Bildlage **VERTICAL nativ** (2026-10-15): das ganze 4:3-Spielfeld unverzerrt auf die sichtbare Breite (+-16500),
+  nichts beschnitten, alles kleiner; Fadenkreuz, Schuesse und Kanonen bleiben im Bild, Laser kommen aus den
+  Kanonen. Die Anzeigen ruecken in den freien Raum darueber (HUD Y 3500). HORIZONTAL gedreht, wie gehabt.
+  Alte Einstellungsdateien (cfgver < 2, beschnittenes Bild) werden beim Laden auf die neuen Werte gesetzt.
+- Schild als **Striche** (SHIELD = BARS, Standard): je Schild ein senkrechter Strich oben in der Mitte.
 - Profile ARCADE / BALANCED (Standard) / SMOOTH / CUSTOM; einzeln: Sterne, Nase+Kanonen, Schild als Zahl,
   Attract kurz, Graben einfach (Innenleben ferner Paneele weg), Catwalks massiv, Budget, Helligkeit, Hz, Tempo.
 - Attract kurz: Highscores Titel + Tabelle, Banner ohne Anzeigen, Logo in einer Helligkeit, Lauftext neu (gut drei
@@ -30,8 +34,7 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 - Initialeneingabe neu gesetzt (ATTRACT SHORT): nur der Buchstabenrahmen (1,4-fach, Buchstaben 1,9-fach), die
   Zeile des Spielers (1,5-fach), die Ueberschriften PRINCESS LEIA'S REBEL FORCE und SHOOT YOUR INITIALS und
   das Fadenkreuz; die anderen drei Meldungen und die anderen Zeilen fallen weg: 70k -> 26,7k Zyklen (Max 29,2k,
-  kein Bild ueber 30k; am Limit: flackert es doch, zuerst REBEL FORCE wieder weg, render.c SW_MS_RF1). Nase und Kanonen passen in VERTICAL ins Sichtfenster (um die
-  untere Bildmitte verkleinert). Graben: Striche unter 3 Einheiten an Paneelen weg (war 2).
+  kein Bild ueber 30k; am Limit: flackert es doch, zuerst REBEL FORCE wieder weg, render.c SW_MS_RF1). Graben: Striche unter 3 Einheiten an Paneelen weg (war 2).
 - RELEARN STICK ist ein Durchgang von 3 s mit Anzeige (Knueppel in alle Richtungen, dann loslassen), die
   Seite CONTROLS zeigt Mitte und Reichweite.
 - Knueppel selbstkalibrierend, INVERT Y unter CONTROLS; Menue Knopf 1 im Attract / Knoepfe 3+4.
