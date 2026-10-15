@@ -405,4 +405,6 @@ void vx_menu_frame(sw_machine *m)
         y -= lh;
     }
     if (s_page == P_CONTROLS) controls_view();
+    /* the build's date and time at the bottom of the main page: which image is on the card */
+    if (s_page == P_MAIN) vx_text(x0, -16500, 520, 45, "BUILD " __DATE__ " " __TIME__);
 }
