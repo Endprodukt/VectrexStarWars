@@ -225,6 +225,7 @@ static bt_ent s_bt[BT_SIZE];
 static bt_ent *s_bt_cur;        /* der Tag, der gerade gezeichnet wird */
 static bt_ent *bt_find(unsigned tag);
 static int s_depth;
+static int s_hud_seen;          /* in diesem Bild kam die Punkteanzeige vor (SCORE 0): im Flug */
 /* ── Die Eingabe der Initialen (Phasen ENT, ENT+1), neu gesetzt (Besitzer 2026-10-15: "ein
  * Flicker-Fest", 977 Striche, 70000 Zyklen): mit ATTRACT SHORT bleiben nur der Buchstabenrahmen
  * (ALPHABET: A-Z, Unterstrich, RUB, END, der gewaehlte Buchstabe), die Zeile des Spielers
@@ -238,10 +239,6 @@ static int s_entry;
 #define ENTRY_G   352           /* 1/256: die Buchstaben selbst (zusammen 1,9-fach) */
 #define ENTRY_ROW 384           /* 1/256: die Zeile des Spielers */
 static int phase_entry(void);
-/* Nase und Kanonen des X-Wings (PLANE) in der Lage VERTICAL: das Bild ist quer beschnitten,
- * die Kanonen in den unteren Ecken lagen ausserhalb (Besitzer 2026-10-15). Um die untere
- * Bildmitte verkleinert, gleiches Seitenverhaeltnis, so weit, dass sie ins Sichtfenster passen. */
-static int32_t s_plane_k = 256;
 static unsigned s_shot_n;       /* Striche des laufenden Feuerballs */
 static unsigned s_dot_n;        /* Punkte des laufenden Tags */
 #define DOT_LEN 64              /* Ablenkeinheiten: ein Punkt als Strich dieser Laenge (halbe VPy-Einheit) */
@@ -295,11 +292,6 @@ static void stroke(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
         if (s_shot_n++ & 1) return;
         b = b * 3 / 2;
         if (b > 127) b = 127;
-    }
-    if (s_sec == SW_TAG_PLANE && s_plane_k < 256) {
-        x0 = x0 * s_plane_k >> 8; x1 = x1 * s_plane_k >> 8;
-        y0 = EDGE_B + ((y0 - EDGE_B) * s_plane_k >> 8);
-        y1 = EDGE_B + ((y1 - EDGE_B) * s_plane_k >> 8);
     }
     stroke_raw(x0, y0, x1, y1, b);
 }
@@ -371,6 +363,30 @@ static void stroke_raw(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
     s->fl = (uint8_t)((s_sec == SW_TAG_TRENCH || s_sec == SW_TAG_PANEL) ? SB_SUBJECT : 0);
     s->wedge = (uint8_t)wg;
     s->bt = (uint16_t)s_bt_idx;
+}
+
+/* Das Schild als Striche (SHIELD = BARS; Besitzer 2026-10-15): je Schild ein senkrechter Strich,
+ * oben in der Mitte, auf der Hoehe der Punkteanzeige (Umgrenzung des SCORE-Tags im vorigen
+ * Bild); an der Stelle der Ziffer des Automaten. S.GAS ist die Zahl der Schilde (0..9, negativ
+ * nach dem Verlust des letzten; dann steht SHIELDS GONE, das das Spiel selbst zeichnet). */
+#define BAR_H  700
+#define BAR_DX 450
+static int hidden_hud_phase(void) { return !(s_hud_seen); }
+static void shield_bars(const sw_machine *m)
+{
+    const int8_t n = (int8_t)m->ram[SW_S_GAS - 0x4800];
+    if (n <= 0) return;
+    const bt_ent *ref = bt_find(SW_TAG(SW_TAG_SCORE, 0));
+    int32_t tx, ty;
+    vx_map(0, 0, 1, &tx, &ty);
+    const int32_t top = (ref && ref->ext) ? ref->py1 : ty + 11000;
+    const int32_t b = bright_of(7, 0x80);
+    int32_t x = tx - (n - 1) * BAR_DX / 2;
+    for (int i = 0; i < n; i++, x += BAR_DX) {
+        if (vx_list_room() < 64) return;
+        out(x, top - BAR_H, x, top, b);
+        vx_rstats.strokes++;
+    }
 }
 
 void vx_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int bright)
@@ -929,7 +945,8 @@ static int tag_hidden(unsigned tag, int *hud)
         default:            return 0;
         }
     case SW_TAG_SCORE:
-        return vx_set.shield == VX_SHIELD_NUMBER && key == 3;
+        /* NUMBER: Titel und Balken (3) weg; BARS: dazu die Ziffer (4), die Striche zeichnet shield_bars */
+        return (vx_set.shield != VX_SHIELD_GAUGE && key == 3) || (vx_set.shield == VX_SHIELD_BARS && key == 4);
     default:
         return 0;
     }
@@ -1059,10 +1076,7 @@ void vx_render_frame(const sw_machine *m)
     s_occl = vx_set.occl;
     s_depth = vx_set.depth;
     s_entry = s_short && phase_entry();
-    {
-        const vx_pic *pp = vx_cur_pic();
-        s_plane_k = (pp->win_x > 0 && pp->win_x < pp->size_x) ? pp->win_x * 256 / pp->size_x : 256;
-    }
+    s_hud_seen = 0;
     s_sb_n = 0;
     s_wg_n = 0;
     s_wg_open = -1;
@@ -1083,6 +1097,7 @@ void vx_render_frame(const sw_machine *m)
                 hidden = tag_hidden(tag, &s_hud);
                 s_shot_n = 0;
                 s_dot_n = 0;
+                if (t == SW_TAG(SW_TAG_SCORE, 0) && !hidden) s_hud_seen = 1;
                 if (t == SW_TAG(SW_TAG_DSTAR, 4)) xp_plan(m, pc, t);
                 bt_open(tag);
                 if (s_bt_cur && s_bt_cur->drop) hidden = 1;
@@ -1169,6 +1184,7 @@ done:
     s_sec = SW_TAG_NONE;
     s_bt_cur = 0;
     if (s_short && phase_banner()) crawl_draw(m);
+    if (vx_set.shield == VX_SHIELD_BARS && !hidden_hud_phase()) shield_bars(m);
     sb_flush();
     bt_finish();
     s_hiscore_seen = hisc;

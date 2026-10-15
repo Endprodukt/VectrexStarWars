@@ -27,11 +27,11 @@ void vx_settings_apply_profile(vx_settings *s, int profile)
         s->attract = VX_ATTRACT_FULL; s->budget = 0; s->trench = VX_TRENCH_FULL; s->occl = 0; s->depth = 0;
         break;
     case VX_PROF_BALANCED:      /* der Standard: was kaum fehlt, faellt weg */
-        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_NUMBER;
+        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_BARS;
         s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = 1;
         break;
     case VX_PROF_SMOOTH:        /* so ruhig wie moeglich */
-        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_NUMBER;
+        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_BARS;
         s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = 1;
         break;
     default:
@@ -46,19 +46,19 @@ void vx_settings_defaults(vx_settings *s)
     vx_settings_apply_profile(s, VX_PROF_BALANCED);
     s->bright = 96;
     s->hz = 50;
-    /* VERTICAL: die Hoehe des Automatenbildes fuellt die Roehre (eine Konsole zeigte rund
-     * +-20500, Kit docs/12; 19000 laesst Rand), unverzerrt 4:3, also halbe Breite 4/3 davon:
-     * 25333. Sichtbar bleiben +-16500 quer (das Kit setzt die sichere Breite bei 15500,
-     * dieselbe Konsole zeigte 18000). Die Anzeigen stehen am Automaten ganz aussen (Punkte
-     * bei x = -110 Einheiten): quer auf 62 % zur Mitte, damit sie im Bild bleiben.
+    /* VERTICAL (Vorgabe des Besitzers 2026-10-15: nativ, nichts abschneiden): das ganze 4:3-Bild des
+     * Automaten unverzerrt auf die sichtbare Breite der stehenden Roehre (+-16500, docs/12 des Kits),
+     * also alles kleiner; oben und unten bleibt Platz, die Anzeigen ruecken hoch (hud_y).
      * HORIZONTAL: gedreht liegt die Breite des Automaten auf der langen Achse der Roehre;
-     * 4:3, die Hoehe (dann quer zur Vectrex) bleibt in den 15500; nichts abgeschnitten. */
+     * 4:3, die Hoehe (dann quer zur Vectrex) bleibt in den 15500. */
+    s->cfgver = 2;
     s->orient = VX_ORIENT_VERTICAL;
-    s->pic[VX_ORIENT_VERTICAL].size_x = 25333;
-    s->pic[VX_ORIENT_VERTICAL].size_y = 19000;
-    s->pic[VX_ORIENT_VERTICAL].win_x = 16500;
-    s->pic[VX_ORIENT_VERTICAL].hud_sx = 620;
+    s->pic[VX_ORIENT_VERTICAL].size_x = 16500;
+    s->pic[VX_ORIENT_VERTICAL].size_y = 12375;
+    s->pic[VX_ORIENT_VERTICAL].win_x = 0;
+    s->pic[VX_ORIENT_VERTICAL].hud_sx = 1000;
     s->pic[VX_ORIENT_VERTICAL].hud_sy = 1000;
+    s->pic[VX_ORIENT_VERTICAL].hud_y = 3500;
     s->pic[VX_ORIENT_HORIZONTAL].size_x = 19500;
     s->pic[VX_ORIENT_HORIZONTAL].size_y = 14625;
     s->pic[VX_ORIENT_HORIZONTAL].hud_sx = 1000;
@@ -77,6 +77,7 @@ static int fields(vx_settings *s, field *f)
 {
     int n = 0;
 #define F(nm, var, l, h) f[n].name = nm; f[n].v = &s->var; f[n].lo = l; f[n].hi = h; n++
+    F("cfgver", cfgver, 0, 99);
     F("profile", profile, 0, VX_PROF_N - 1);
     F("stars", stars, 0, VX_STARS_N - 1);
     F("plane", plane, 0, VX_PLANE_N - 1);
@@ -156,6 +157,15 @@ int vx_settings_load_from(const char *path)
                 *f[i].v = v;
             }
         }
+    }
+    /* Eine Datei von vor dem nativen VERTICAL (cfgver < 2: beschnittenes Bild, 25333 breit): die Lage
+     * auf die neuen Vorgaben, der Rest bleibt. */
+    if (vx_set.cfgver < 2) {
+        vx_settings def;
+        vx_settings_defaults(&def);
+        vx_set.pic[VX_ORIENT_VERTICAL] = def.pic[VX_ORIENT_VERTICAL];
+        if (vx_set.shield == VX_SHIELD_NUMBER) vx_set.shield = VX_SHIELD_BARS;
+        vx_set.cfgver = 2;
     }
     /* Ein gewaehltes Profil bestimmt die Sparstufen; nur CUSTOM nimmt sie einzeln. */
     if (vx_set.profile != VX_PROF_CUSTOM) vx_settings_apply_profile(&vx_set, vx_set.profile);

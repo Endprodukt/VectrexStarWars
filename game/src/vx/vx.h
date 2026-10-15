@@ -31,7 +31,7 @@
 enum { VX_PROF_ARCADE, VX_PROF_BALANCED, VX_PROF_SMOOTH, VX_PROF_CUSTOM, VX_PROF_N };
 enum { VX_STARS_ALL, VX_STARS_HALF, VX_STARS_QUARTER, VX_STARS_OFF, VX_STARS_N };
 enum { VX_PLANE_ALL, VX_PLANE_GUNS, VX_PLANE_NOSE, VX_PLANE_OFF, VX_PLANE_N };
-enum { VX_SHIELD_GAUGE, VX_SHIELD_NUMBER, VX_SHIELD_N };
+enum { VX_SHIELD_GAUGE, VX_SHIELD_NUMBER, VX_SHIELD_BARS, VX_SHIELD_N };
 enum { VX_ATTRACT_FULL, VX_ATTRACT_SHORT, VX_ATTRACT_N };
 enum { VX_TRENCH_FULL, VX_TRENCH_SIMPLE, VX_TRENCH_N };
 
@@ -49,6 +49,7 @@ typedef struct vx_pic {
 
 typedef struct vx_settings {
     /* Darstellung */
+    int32_t cfgver;         /* Stand der Vorgaben in der Datei (settings.c: aeltere werden angepasst) */
     int32_t profile;        /* VX_PROF_* */
     int32_t stars;          /* VX_STARS_* */
     int32_t plane;          /* VX_PLANE_*: Nase und Kanonen des X-Wings */
