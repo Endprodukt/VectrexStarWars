@@ -127,7 +127,7 @@ static int script(int fr, int *jx, int *jy, int *b)
     const char *s = getenv("SW_IN");
     *jx = *jy = *b = 0;
     if (!s) return 0;
-    char buf[4096];
+    static char buf[16384];     /* a played script is about 8000 characters */
     strncpy(buf, s, sizeof buf - 1); buf[sizeof buf - 1] = 0;
     char *save1;
     for (char *e = strtok_r(buf, ";", &save1); e; e = strtok_r(NULL, ";", &save1)) {

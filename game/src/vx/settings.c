@@ -56,12 +56,14 @@ void vx_settings_defaults(vx_settings *s)
      * requirement 2026-10-15: the whole tube, nothing cut off, the sight always on the glass)
      * fills the window, the objects keep the arcade proportions; HORIZONTAL: rotated, the plain
      * 4:3 picture along the long axis. */
-    s->cfgver = 5;
+    s->cfgver = 6;
     s->orient = VX_ORIENT_VERTICAL;
     s->pic[VX_ORIENT_VERTICAL].win_x = 0;
     s->pic[VX_ORIENT_VERTICAL].hud_sx = 1000;
     s->pic[VX_ORIENT_VERTICAL].hud_sy = 1000;
     s->pic[VX_ORIENT_VERTICAL].hud_y = 0;
+    s->pic[VX_ORIENT_VERTICAL].trench_w = 1000;
+    s->pic[VX_ORIENT_HORIZONTAL].trench_w = 1150;   /* owner 2026-10-15: "the trench looks a little narrow in horizontal" */
     s->pic[VX_ORIENT_HORIZONTAL].hud_sx = 1000;
     s->pic[VX_ORIENT_HORIZONTAL].hud_sy = 1000;
     s->invert_y = 0;
@@ -111,6 +113,8 @@ static int fields(vx_settings *s, field *f)
     F("hhud_sy", pic[1].hud_sy, 300, 1200);
     F("hhud_x", pic[1].hud_x, -8000, 8000);
     F("hhud_y", pic[1].hud_y, -8000, 8000);
+    F("trench_w", pic[0].trench_w, 0, 2000);
+    F("htrench_w", pic[1].trench_w, 0, 2000);
     F("invert_y", invert_y, 0, 1);
     F("sens", sens, 500, 2000);
     F("pace", pace, 0, 2);
@@ -177,7 +181,12 @@ int vx_settings_load_from(const char *path)
     /* cfgver < 5: the old default brightness 96 left no room for brighter fireballs */
     if (vx_set.cfgver < 5) {
         if (vx_set.bright == 96) vx_set.bright = 72;
-        vx_set.cfgver = 5;
+    }
+    /* cfgver < 6: the trench width is new */
+    if (vx_set.cfgver < 6) {
+        vx_set.pic[VX_ORIENT_VERTICAL].trench_w = 1000;
+        vx_set.pic[VX_ORIENT_HORIZONTAL].trench_w = 1150;
+        vx_set.cfgver = 6;
     }
     /* A chosen profile determines the savings; only CUSTOM takes them individually. */
     if (vx_set.profile != VX_PROF_CUSTOM) vx_settings_apply_profile(&vx_set, vx_set.profile);

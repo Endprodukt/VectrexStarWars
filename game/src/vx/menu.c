@@ -36,7 +36,7 @@ enum {
     /* CONTROLS */
     L_INVERT, L_SENS, L_RECAL,
     /* SCREEN */
-    L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_WIN_X, L_HUD_SX, L_HUD_SY, L_HUD_X, L_HUD_Y, L_SCREEN_RESET,
+    L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_WIN_X, L_HUD_SX, L_HUD_SY, L_HUD_X, L_HUD_Y, L_TRENCH_W, L_SCREEN_RESET,
     /* GAME */
     L_OPT_BONUS, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_MUSIC, L_SOUND, L_VOLUME, L_HITBOX,
     L_BACK
@@ -50,7 +50,7 @@ static const page PAGES[P_N] = {
     { "CONTROLS", { L_INVERT, L_SENS, L_RECAL, L_BACK } },
     /* SCREEN: only what fits the picture to the glass (owner 2026-10-15: "far too crowded, duplicate
      * options"); VISIBLE WIDTH and the HUD scale stay in the file (win_x, hud_sx/sy), without a line */
-    { "SCREEN",   { L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_HUD_X, L_HUD_Y, L_SCREEN_RESET, L_BACK } },
+    { "SCREEN",   { L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_HUD_X, L_HUD_Y, L_TRENCH_W, L_SCREEN_RESET, L_BACK } },
     { "GAME",     { L_SOUND, L_VOLUME, L_HITBOX, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_BONUS, L_OPT_MUSIC, L_BACK } },
 };
 
@@ -162,6 +162,7 @@ static void change(sw_machine *m, int line, int d)
     case L_HUD_SY:  vx_cur_pic()->hud_sy = step(vx_cur_pic()->hud_sy, d * 10, 300, 1200, 0); break;
     case L_HUD_X:   vx_cur_pic()->hud_x = step(vx_cur_pic()->hud_x, d * 100, -8000, 8000, 0); break;
     case L_HUD_Y:   vx_cur_pic()->hud_y = step(vx_cur_pic()->hud_y, d * 100, -8000, 8000, 0); break;
+    case L_TRENCH_W: vx_cur_pic()->trench_w = step(vx_cur_pic()->trench_w ? vx_cur_pic()->trench_w : 1000, d * 50, 700, 1600, 0); break;
     case L_SCREEN_RESET:
         if (!d) {
             vx_settings def;
@@ -182,7 +183,7 @@ static void change(sw_machine *m, int line, int d)
 
 static int is_number_line(int line)
 {
-    return line == L_BRIGHT || line == L_SENS || line == L_VOLUME || (line >= L_SIZE_X && line <= L_HUD_Y);
+    return line == L_BRIGHT || line == L_SENS || line == L_VOLUME || (line >= L_SIZE_X && line <= L_TRENCH_W);
 }
 
 /* Label and value of a line. */
@@ -226,6 +227,7 @@ static const char *label_of(const sw_machine *m, int line, char *val)
     case L_HUD_SY:      return "HUD HEIGHT";
     case L_HUD_X:       return "HUD X";
     case L_HUD_Y:       return "HUD Y";
+    case L_TRENCH_W:    return "TRENCH WIDTH";
     case L_SCREEN_RESET: return "DEFAULTS";
     case L_OPT_BONUS:    v = sw_option_get(m, 3, &max); strcpy(val, BONUS_VALUE[v & 7]); return "BONUS ADDER";
     case L_OPT_SHIELDS:  v = sw_option_get(m, 4, &max); strcpy(val, SHIELDS_VALUE[v & 3]); return "SHIELDS";
@@ -254,6 +256,7 @@ static int number_of(int line)
     case L_HUD_SY: return vx_cur_pic()->hud_sy;
     case L_HUD_X: return vx_cur_pic()->hud_x;
     case L_HUD_Y: return vx_cur_pic()->hud_y;
+    case L_TRENCH_W: return vx_cur_pic()->trench_w ? vx_cur_pic()->trench_w : 1000;
     default: return 0;
     }
 }

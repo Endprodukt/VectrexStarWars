@@ -43,7 +43,9 @@ seine Stufen, also `profile 3,...` fuer Einzelwerte), `SW_TAGDUMP=bild,...` (Str
 Schrift), `SW_MODELDUMP=id,...` (Objektmodelle), `SW_FORCEPHASE=bild,phase` (z. B. `2700,0x11`: Explosion des
 Todessterns im Flug), `SW_FORCERAM=bild,adresse,wert` (z. B. `2560,0x4B15,4`: Welle 4 vor dem Graben, dann
 kommen Catwalks), `SW_SORT=0..5` (nur sw_cost: Sortier-Experimente; der Renderer sortiert selbst),
-`SW_WAV=datei` (Ton mitschreiben), `SW_MESSDUMP=1` (alle Meldungstexte mit Nummer).
+`SW_WAV=datei` (Ton mitschreiben), `SW_MESSDUMP=1` (alle Meldungstexte mit Nummer). Initialeneingabe im
+Simulator: `SW_FORCERAM=6500,0x485C,0x99` mit dem Spielskript, Phase 10 ab Bild ~7382; eigene Eingaben hinten
+anhaengen (`;7390-7600:jx=0,jy=-70`), der letzte passende Eintrag gilt.
 
 ## Auf die Karte
 

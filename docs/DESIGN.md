@@ -266,6 +266,21 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
   Vorsprung (erster Versuch) holte sie das Logo sofort ein (Halbhoehe 60 Einheiten, die Perspektive drueckt oben
   zusammen). Ab LOGO_FRONT_Q 150 nur die Vorderkanten (zz 7: 103 von 544 Strichen, 5k statt 25k), sonst passte
   der Text nicht daneben (Rechnung: Budget 30k, halbe Zeile 3,5k). 20-29k im Lauf.
+- Seite aus der Liste (page_scan): laeuft die aktuelle Liste ab Adresse 0 (JMPL in den Puffer, bis HALT, JSRL
+  nicht hinein) und sammelt die Abschnitte: BANNER/SPMESS = Titelseite, HISCORE (< 3FE) = Tabelle, ALPHABET =
+  Eingabe, MESS FLI..FLZ+4 = Anleitung (dazu die Schildzahl), MESS SCR..SCZ = Scoring. phase_banner/ins/
+  entry/hiscore/attract fragen nur noch diese Bits. Nicht ueber vgtag[] als Ganzes: Tags hinter dem Ende
+  kuerzerer Listen bleiben stehen (das hatte ins_scan uebersehen). Dazu die Phase der Liste (s_phase) statt der
+  RAM-Phase: eine neue Liste (m->frames) stammt aus der Phase, die beim vorigen Bild galt; nur noch fuer s_fit.
+  Gemessen: nach Startdruck im Lauftext blieben die Striche bei 320 statt 421 (Sterne, Punkte) fuer zehn Bilder.
+- Initialeneingabe, zweiter Anlauf: ALPHABET und SITE werden in sb_map mit dem festen Anker (0, ENTRY_CY) und
+  der Formabbildung (nicht gross) abgebildet, die Entry-Transformation schiebt diesen Punkt in die Bildmitte und
+  skaliert um ENTRY_P; die Zeile des Spielers um ihre Mitte (ENTRY_ROW). Das Fadenkreuz: seine Mitte (Umgrenzung
+  des SITE-Tags, gleich transformiert) wird in den Rahmen minus ENTRY_EDGE geklemmt, der Versatz auf den Strich.
+  Simulator-Test: SW_FORCERAM=6500,0x485C,0x99 mit dem Spielskript, Phase 10 ab Bild 7382; Skriptpuffer am PC
+  jetzt 16 KB (das Spielskript hat 8000 Zeichen, angehaengte Eingaben waren vorher abgeschnitten).
+- TRENCH WIDTH: vx_pic.trench_w (Promille, 0 = 1000), in sb_map fuer die Linienklasse TRENCH/PANEL x um off_x
+  gestreckt; die Catwalk-Huellen folgen (sie entstehen nach der Abbildung). Objekte im Graben bleiben.
 - BRIGHTNESS: bright_of skaliert i (0..255) mit bright/128; bei 96 ist ein normaler Strich (lum 80h, i 128) 96
   und ein Feuerball 1,5x = 144 -> 127: kaum heller. Standard jetzt 72 (normal 72, Feuerball 2x = 127); cfgver 5
   stellt Dateien mit 96 um.

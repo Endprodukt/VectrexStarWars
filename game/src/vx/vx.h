@@ -46,6 +46,7 @@ typedef struct vx_pic {
     int32_t win_x;          /* half visible width; anything further out is clipped (0: nothing) */
     int32_t hud_sx, hud_sy; /* per mille: HUD (score, shield, wave) pulled towards the centre, across and up */
     int32_t hud_x, hud_y;   /* HUD shifted additionally */
+    int32_t trench_w;       /* per mille: the trench (its lines and panels) wider across; 0 = 1000 */
 } vx_pic;
 
 typedef struct vx_settings {

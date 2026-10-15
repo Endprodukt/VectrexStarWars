@@ -50,6 +50,16 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
     einzige Abweichung vom bit-genauen Kern (Vorgabe des Besitzers 2026-10-15).
   - Auf der Oberflaeche auch "50,000 FOR SHOOTING ALL TOWERS" weg (HINT TEXTS aus); CLEARED ALL LASER TOWERS
     bleibt.
+  - Seitenerkennung aus der Liste (page_scan): die Attract-Regeln (Sterne, Punkte, Copyright, Anleitung, Eingabe)
+    haengen an den Tags der gezeigten Liste, nicht mehr an der RAM-Phase. Vorher blitzte nach dem Startdruck und
+    beim Verlassen der Initialeneingabe die alte Seite einmal ungekuerzt auf (die Phasen SG1/SDS zeichnen sie noch
+    einmal, unter neuer Phase).
+  - Initialeneingabe: Rahmen und Fadenkreuz mit EINEM festen Anker (Rahmenmitte des Automaten, -66 Einheiten)
+    und gleichem Massstab; das Fadenkreuz stand sonst weit unter seinem Buchstaben (eigener Anker, grosser
+    Massstab), und der Rahmen sprang, wenn der gewaehlte Buchstabe groesser gezeichnet wurde ("Sprung beim O").
+    Das Fadenkreuz wird am Bildrand festgehalten (es reicht 1,4-mal so weit wie der Rahmen).
+  - TRENCH WIDTH (SCREEN, je Bildlage; HORIZONTAL 1150, VERTICAL 1000): nur Grabenlinien, Paneele, Catwalks und
+    Geschuetze quer um die Bildmitte gestreckt, sonst nichts.
   - BRIGHTNESS Standard 72 statt 96 (alte Dateien mit 96 werden umgestellt, cfgver 5): mit 96 war ein normaler
     Strich schon fast am Maximum 127, die Feuerbaelle konnten nicht heller sein ("der Schuss sieht nicht heller
     aus"). Feuerbaelle jetzt doppelt so hell wie der Rest (bis 127).

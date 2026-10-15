@@ -58,6 +58,7 @@ static int32_t s_size_x, s_size_y;  /* the frame's half extents (clip of the map
 static int32_t s_hkx, s_hky, s_hky0;    /* the same for the HUD (hud_sx, hud_sy) */
 static int32_t s_edge_l[2], s_edge_r[2];   /* limits across in x256, [0] playfield, [1] HUD */
 static int32_t s_dot_x, s_dot_y;    /* x256: shorter than this in both axes is a dot (DOT_LEN) */
+static int32_t s_trench_w = 1000;   /* per mille: the trench wider across (vx_pic.trench_w) */
 
 /* Pages (fit = 1): attract, high scores, choice of the Death Star, initials. If the picture
  * is cropped across (win_x), a page is shrunk undistorted so that its whole width fits the
@@ -121,6 +122,7 @@ static void map_setup(void)
     if (s_kx < 1) s_kx = 1;
     if (s_ky0 < 1) s_ky0 = 1;
     s_kxf = (int32_t)((int64_t)s_kx * s_ky / s_ky0);
+    s_trench_w = p->trench_w > 0 ? p->trench_w : 1000;
     s_size_x = size_x;
     s_size_y = size_y;
     s_dot_x = (int32_t)(((int64_t)DOT_LEN << 16) / s_kx);
@@ -368,6 +370,9 @@ static int s_entry;
 #define ENTRY_P   360           /* 1/256: the frame (position of the letters); +-100 -> +-112 units across */
 #define ENTRY_G   352           /* 1/256: the letters themselves (1.9x together) */
 #define ENTRY_ROW 384           /* 1/256: the player's row */
+#define ENTRY_EDGE 1400         /* deflection units: the sight's centre stays this far inside the frame */
+#define ENTRY_CY  (-66 * 256)   /* x256: the centre of the frame of letters in the arcade picture (measured 2026-10-15); the
+                                 * fixed anchor of the frame and the sight, moved to the picture centre */
 static int phase_entry(void);
 static unsigned s_shot_n;       /* strokes of the current fireball */
 static unsigned s_dot_n;        /* dots of the current tag */
@@ -491,8 +496,13 @@ static void sb_map(sstroke *s)
     const int32_t x0 = (int32_t)s->x0 << 2, y0 = (int32_t)s->y0 << 2, x1 = (int32_t)s->x1 << 2, y1 = (int32_t)s->y1 << 2;
     int32_t a, c, d, e, ax, ay;
     const bt_ent *ref = s->bt == 0xffff ? 0 : &s_bt[s->bt];
-    if (s_entry && sec == SW_TAG_SITE) ref = bt_lookup(SW_TAG(SW_TAG_ALPHABET, 0));   /* the sight over its letter */
-    if (sec == SW_TAG_SPMESS) {
+    if (s_entry && (sec == SW_TAG_ALPHABET || sec == SW_TAG_SITE)) {
+        /* the frame of letters and the sight with ONE fixed anchor, the picture centre, and one
+         * scale: so the sight is drawn over the letter it is over in the game (an object of its
+         * own it was mapped with the big scale and its own anchor and stood well below it) */
+        map_obj(x0, y0, 0, ENTRY_CY, hud, 0, &a, &c);
+        map_obj(x1, y1, 0, ENTRY_CY, hud, 0, &d, &e);
+    } else if (sec == SW_TAG_SPMESS) {
         /* the crawl (crawl_draw) is laid out as one picture: its lines keep their spacing and
          * perspective around the picture centre instead of spreading over the whole height */
         map_obj(x0, y0, 0, 0, hud, 0, &a, &c);
@@ -515,6 +525,13 @@ static void sb_map(sstroke *s)
     } else {
         map_pos(x0, y0, hud, &a, &c);
         map_pos(x1, y1, hud, &d, &e);
+        if ((sec == SW_TAG_TRENCH || sec == SW_TAG_PANEL) && s_trench_w != 1000) {
+            /* the trench wider across (setting TRENCH WIDTH, owner 2026-10-15: "a little narrow in
+             * horizontal"): only its lines and what stands on its walls, about the picture centre */
+            const int32_t cx = vx_cur_pic()->off_x;
+            a = cx + (int32_t)((int64_t)(a - cx) * s_trench_w / 1000);
+            d = cx + (int32_t)((int64_t)(d - cx) * s_trench_w / 1000);
+        }
     }
     /* A dot (star, hit, pattern on the Death Star): a stroke of DOT_LEN, because an even
      * shorter one does not light reliably on the tube (the ramp is too short, the dot is
@@ -524,16 +541,31 @@ static void sb_map(sstroke *s)
         if (ddx < DOT_LEN && ddy < DOT_LEN) { d = a + DOT_LEN; e = c; }
     }
     if (s_entry && (sec == SW_TAG_ALPHABET || sec == SW_TAG_SITE || sec == SW_TAG_HISCORE || sec == SW_TAG_MESS)) {
-        /* around the centre of the frame (ALPHABET) into the picture centre, or the row
-         * around its own centre */
-        const bt_ent *fr = sec == SW_TAG_HISCORE ? ref : bt_lookup(SW_TAG(SW_TAG_ALPHABET, 0));
-        if (bt_anchor(fr, SW_TAG_ALPHABET, &ax, &ay)) {
-            int32_t cx, cy, tx, ty, k = ENTRY_ROW;
-            map_pos(ax, ay, 0, &cx, &cy);
-            tx = cx; ty = cy;
-            if (sec != SW_TAG_HISCORE) { map_pos(0, 0, 0, &tx, &ty); k = ENTRY_P; }
-            a = tx + ((a - cx) * k >> 8); d = tx + ((d - cx) * k >> 8);
-            c = ty + ((c - cy) * k >> 8); e = ty + ((e - cy) * k >> 8);
+        /* about the picture centre (the frame of letters is laid out around it), the row about
+         * its own centre. A FIXED centre: scaled about the frame's box, everything jumped when
+         * the chosen letter was drawn larger (owner 2026-10-15: "a kind of jump at the O"). */
+        int32_t tx, ty, cx, cy, k = ENTRY_P;
+        map_pos(0, 0, 0, &tx, &ty);             /* where the frame's centre goes */
+        map_pos(0, ENTRY_CY, 0, &cx, &cy);      /* where it is */
+        if (sec == SW_TAG_HISCORE) {
+            k = ENTRY_ROW;
+            if (bt_anchor(ref, sec, &ax, &ay)) { map_pos(ax, ay, 0, &cx, &cy); tx = cx; ty = cy; }
+        }
+        a = tx + ((a - cx) * k >> 8); d = tx + ((d - cx) * k >> 8);
+        c = ty + ((c - cy) * k >> 8); e = ty + ((e - cy) * k >> 8);
+        if (sec == SW_TAG_SITE && ref && bt_anchor(ref, sec, &ax, &ay)) {
+            /* the sight reaches ENTRY_P times farther than the frame: held at the edge of the
+             * picture, as the arcade's monitor edge holds it ("the cursor can leave the picture") */
+            int32_t sx, sy, nx, ny;
+            map_obj(ax, ay, 0, ENTRY_CY, 0, 0, &sx, &sy);
+            sx = tx + ((sx - cx) * k >> 8); sy = ty + ((sy - cy) * k >> 8);
+            const vx_pic *p = vx_cur_pic();
+            nx = sx; ny = sy;
+            if (nx < p->off_x - s_size_x + ENTRY_EDGE) nx = p->off_x - s_size_x + ENTRY_EDGE;
+            if (nx > p->off_x + s_size_x - ENTRY_EDGE) nx = p->off_x + s_size_x - ENTRY_EDGE;
+            if (ny < p->off_y - s_size_y + ENTRY_EDGE) ny = p->off_y - s_size_y + ENTRY_EDGE;
+            if (ny > p->off_y + s_size_y - ENTRY_EDGE) ny = p->off_y + s_size_y - ENTRY_EDGE;
+            a += nx - sx; d += nx - sx; c += ny - sy; e += ny - sy;
         }
     }
     if (!clip_dev(&a, &c, &d, &e)) { s->b = 0; vx_rstats.clipped++; return; }
@@ -827,16 +859,48 @@ static inline int32_t scaled(const avg_state *s, int d)
 static uint8_t s_phase;         /* phase of the game in this frame */
 static int s_short;             /* attract mode is shortened */
 
-static int s_hiscore_seen;      /* the high score table was showing in the previous frame (also after the game, phase 0D/0E) */
-static int phase_hiscore(void) { return s_hiscore_seen || (s_phase >= SW_PHSHIS && s_phase <= SW_PHSHIS + 1); }
-static int phase_banner(void)  { return s_phase >= SW_PHSBNR && s_phase <= SW_PHSBNR + 1; }
-static int phase_attract(void) { return s_phase >= SW_PHSBNR && s_phase <= SW_PHSHIS + 1; }
+/* WHICH PAGE the list on show belongs to, from its own tags (page_scan walks the list from
+ * address 0, the current buffer only): the rules of the attract mode were keyed on the
+ * phase, but the game changes the phase before it draws the next page, and the phases
+ * after a start press (SG1, SDS) draw the old page once more - "the previous screen flashes
+ * up in full" (owner 2026-10-15), with its stars, score and hidden lines. */
+#define PG_BANNER  1            /* the STAR WARS logo or the game's crawl lines */
+#define PG_INS     2            /* the flight instructions */
+#define PG_SCORING 4            /* the scoring page */
+#define PG_HISCORE 8            /* the high score table */
+#define PG_ENTRY   16           /* entering the initials */
+static unsigned s_pg;
+static unsigned s_pg_digit;     /* the shield count message in the list (FLZ+1..FLZ+4), 0: none */
+static void page_scan(const sw_machine *m)
+{
+    unsigned pc = 0;
+    s_pg = 0;
+    s_pg_digit = 0;
+    for (int n = 0; n < 8192 && pc + 1u < 0x3000u; n++) {
+        const unsigned w = vg_word(m, pc), op = w >> 13;
+        if (op == 7) { pc = (w & 0x1fff) << 1; if (pc >= 0x3000u) break; continue; }   /* JMPL: into the buffer */
+        if (op == 1) break;                                                              /* HALT */
+        const unsigned t = m->vgtag[pc >> 1], sec = SW_TAG_SECTION(t), key = t & 0x3ff;
+        if (sec == SW_TAG_BANNER || sec == SW_TAG_SPMESS) s_pg |= PG_BANNER;
+        else if (sec == SW_TAG_HISCORE && key < 0x3fe) s_pg |= PG_HISCORE;
+        else if (sec == SW_TAG_ALPHABET) s_pg |= PG_ENTRY;
+        else if (sec == SW_TAG_MESS) {
+            if (key >= SW_MS_FLI && key <= SW_MS_FLZ) s_pg |= PG_INS;
+            else if (key > SW_MS_FLZ && key <= SW_MS_FLZ + 4) { s_pg |= PG_INS; s_pg_digit = key; }
+            else if (key >= SW_MS_SCR && key <= SW_MS_SCZ) s_pg |= PG_SCORING;
+        }
+        pc += op == 0 ? 4 : 2;
+    }
+}
+static int phase_hiscore(void) { return (s_pg & PG_HISCORE) != 0; }
+static int phase_banner(void)  { return (s_pg & PG_BANNER) != 0; }
+static int phase_attract(void) { return s_pg != 0; }
 
 /* Instruction page (phase INS): the messages FLI.. (title, five items, the shield count); drawn
  * as a crawl, see the crawl section. The game's lines, the title and PULL TRIGGER TO START are
  * not drawn. */
-static int phase_ins(void) { return s_phase >= SW_PHSINS && s_phase <= SW_PHSINS + 1; }
-static int phase_entry(void) { return s_phase >= SW_PHSENT && s_phase <= SW_PHSENT + 1; }
+static int phase_ins(void) { return (s_pg & PG_INS) != 0; }
+static int phase_entry(void) { return (s_pg & PG_ENTRY) != 0; }
 
 /* The explosion of the Death Star (VWXPLN, tag DSTAR 4): up to 63 concentric circles and
  * rings of 28 strokes each in one frame (over 1700). Of these at most XP_MAX remain (every
@@ -1288,14 +1352,10 @@ static int crawl_text(const sw_machine *m, unsigned msg, char *txt)
 static int line_text(const sw_machine *m, unsigned msg, char *txt)
 {
     const int len = crawl_text(m, msg, txt);
-    if (msg == SW_MS_FLI + 3) {
-        for (unsigned i = 0; i < 0x1800; i++) {
-            const unsigned t = m->vgtag[i], k = t & 0x3ff;
-            char d[CRAWL_CHARS];
-            if (SW_TAG_SECTION(t) != SW_TAG_MESS || k <= SW_MS_FLZ || k > SW_MS_FLZ + 4 || crawl_text(m, k, d) <= 0) continue;
+    if (msg == SW_MS_FLI + 3 && s_pg_digit) {
+        char d[CRAWL_CHARS];
+        if (crawl_text(m, s_pg_digit, d) > 0)
             for (int j = 1; j + 1 < len; j++) if (txt[j - 1] == ' ' && txt[j] == ' ' && txt[j + 1] == ' ') { txt[j] = d[0]; break; }
-            break;
-        }
     }
     return len;
 }
@@ -1441,14 +1501,24 @@ void vx_render_frame(const sw_machine *m)
     unsigned pc = 0, sp = 0, depth = 0;
     unsigned stack[4] = { 0, 0, 0, 0 };
     unsigned tag = 0;
-    int hidden = 0, hisc = 0;
-    s_phase = RAM8((sw_machine *)m, SW_PHASE);
+    int hidden = 0;
+    /* The phase OF THE LIST, not of the RAM: the game changes its phase at the end of the round
+     * that built the list, so after a start press the old page is still shown for a round
+     * under the new phase (owner 2026-10-15: "the previous screen flashes up in full"); the
+     * attract rules keyed on the phase would let its stars, score and hidden lines through. A
+     * new list (m->frames) was built under the phase seen at the previous frame. */
+    {
+        static uint32_t round_seen;
+        static uint8_t ram_phase_prev;
+        const uint8_t ph = RAM8((sw_machine *)m, SW_PHASE);
+        if (m->frames != round_seen) { s_phase = ram_phase_prev; round_seen = m->frames; }
+        ram_phase_prev = ph;
+    }
     s_short = vx_set.attract == VX_ATTRACT_SHORT;
     s_trench_simple = vx_set.trench == VX_TRENCH_SIMPLE;
     s_xp_step = 1;
     s_occl = vx_set.occl;
     s_depth = vx_set.depth;
-    s_entry = s_short && phase_entry();
     s_hud_seen = 0;
     s_sb_n = 0;
     s_wg_n = 0;
@@ -1457,6 +1527,8 @@ void vx_render_frame(const sw_machine *m)
     /* Flight: phases 1D..3A (space through death) and the explosion of the Death Star
      * (DX1..DX3); everything else is a page. */
     s_fit = !((s_phase >= SW_PHSBGN && s_phase <= SW_PHSB0D + 1) || (s_phase >= SW_PHSDX1 && s_phase <= SW_PHSDX3 + 1));
+    page_scan(m);
+    s_entry = s_short && phase_entry();
     if (s_short) crawl_setup(m);
     else { s_cl_n = 0; s_cr_u = -1; s_logo_q = -1; s_logo_f = 256; }
     map_setup();
@@ -1476,7 +1548,6 @@ void vx_render_frame(const sw_machine *m)
                 if (t == SW_TAG(SW_TAG_DSTAR, 4)) xp_plan(m, pc, t);
                 bt_open(tag);
                 if (s_bt_cur && s_bt_cur->drop) hidden = 1;
-                if (SW_TAG_SECTION(tag) == SW_TAG_HISCORE && (tag & 0x3ff) < 0x3fe) hisc = 1;
 #ifdef SW_HOST
                 s_cur_tag = tag;
 #endif
@@ -1564,7 +1635,6 @@ done:
     if (vx_set.shield == VX_SHIELD_BARS && !hidden_hud_phase()) shield_bars(m);
     sb_flush();
     bt_finish();
-    s_hiscore_seen = hisc;
     s_dim = 256;
 }
 
