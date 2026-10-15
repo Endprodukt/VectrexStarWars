@@ -304,8 +304,8 @@ static void screen_pattern(void)
     vx_text(hx, hy, 700, 90, "000000");
     vx_map(12000, 34000, 1, &hx, &hy);
     vx_text(hx, hy, 700, 90, "000000");
-    vx_map(-6000, 36000, 1, &hx, &hy);
-    vx_text(hx, hy, 700, 90, "SHIELD 6");
+    vx_map(-2000, 36000, 1, &hx, &hy);
+    vx_text(hx, hy, 700, 90, "III");           /* the shield bars */
 }
 
 static void controls_view(void)

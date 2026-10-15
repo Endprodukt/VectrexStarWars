@@ -15,7 +15,8 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
   mit jeder Bewegung aendert, verschiebt die Linien von Bild zu Bild. Das Kit warnt davor (Invariante 4).
 - **Bildgroesse aus dem kalibrierten Fenster der Konsole** (2026-10-15): SIZE X/Y stehen auf 0 = "das Fenster, das
   das Kit fuer diese Konsole kennt" (uvm2.cfg WIN X / WIN Y / ASPECT, Wizard mit Knoepfen 2+3 beim Start;
-  unkalibriert 15500 quadratisch), minus 1/32 Rand. So liegt das ganze Spielfeld samt Fadenkreuz auf dem Glas
+  solange das Kit nicht kalibriert ist (15500 quadratisch) feste 14500 x 17500), minus 1/32 Rand. So liegt das
+  ganze Spielfeld samt Fadenkreuz auf dem Glas
   (am Automaten verlaesst das Fadenkreuz nie das Bild). **Am Geraet also einmal den Wizard des Kits laufen lassen
   und WIN X / WIN Y auf den Rand des Glases setzen**; danach passt jedes Spiel. SIZE X/Y im Menue SCREEN
   ueberschreiben das bei Bedarf; DEFAULTS setzt zurueck auf das Fenster.
