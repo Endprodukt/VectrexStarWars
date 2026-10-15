@@ -335,7 +335,7 @@ static void stroke_raw(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
         if (ly < t->by0) t->by0 = clamp16(ly);
         if (hy > t->by1) t->by1 = clamp16(hy);
     }
-    if (s_entry && (s_sec == SW_TAG_ALPHABET || s_sec == SW_TAG_SITE || s_sec == SW_TAG_HISCORE)) {
+    if (s_entry && (s_sec == SW_TAG_ALPHABET || s_sec == SW_TAG_SITE || s_sec == SW_TAG_HISCORE || s_sec == SW_TAG_MESS)) {
         /* um die Mitte des Rahmens (ALPHABET, voriges Bild) in die Bildmitte, bzw. die Zeile um
          * ihre eigene Mitte */
         bt_ent *ref = s_sec == SW_TAG_HISCORE ? s_bt_cur : bt_find(SW_TAG(SW_TAG_ALPHABET, 0));
@@ -897,7 +897,9 @@ static int tag_hidden(unsigned tag, int *hud)
         /* Titel (FLIGHT INSTRUCTIONS TO RED FIVE) und PULL TRIGGER TO START weg: der laengste
          * Punkt (2., vier Zeilen) allein sind rund 360 Striche, mehr passt nicht ruhig. */
         if (phase_ins() && sec == SW_TAG_MESS && (key == SW_MS_FLI || key == SW_MS_STR)) return 1;
-        if (phase_entry() && sec == SW_TAG_MESS) return 1;   /* die fuenf Meldungen der Initialeneingabe */
+        /* die Meldungen der Initialeneingabe bis auf die Ueberschrift SHOOT YOUR INITIALS (HSZ;
+         * Besitzer 2026-10-15: "noch ne Ueberschrift waere nett") */
+        if (phase_entry() && sec == SW_TAG_MESS && key != SW_MS_HSZ) return 1;
         /* die Schildzahl in Punkt 1 ("FOR 6 COLLISIONS") ist eine Meldung fuer sich (FLZ + 1) */
         if (phase_ins() && sec == SW_TAG_MESS && key == SW_MS_FLZ + 1 && ins_first_shown() > INS_ITEM[0]) return 1;
         if (sec == SW_TAG_SPMESS) return 1;         /* der Lauftext kommt aus crawl_draw */

@@ -28,8 +28,8 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
   nur jeder zweite. Das Budget laesst keine Sterne mehr weg (sie blinkten sonst), nur noch Truemmer;
   BALANCED hat ein Viertel der Sterne.
 - Initialeneingabe neu gesetzt (ATTRACT SHORT): nur der Buchstabenrahmen (1,4-fach, Buchstaben 1,9-fach), die
-  Zeile des Spielers (1,5-fach) und das Fadenkreuz; die fuenf Meldungen und die anderen Zeilen fallen weg:
-  70k -> 14,5k Zyklen (977 -> 186 Striche). Nase und Kanonen passen in VERTICAL ins Sichtfenster (um die
+  Zeile des Spielers (1,5-fach), die Ueberschrift SHOOT YOUR INITIALS und das Fadenkreuz; die anderen vier
+  Meldungen und die anderen Zeilen fallen weg: 70k -> 19k Zyklen (977 -> 245 Striche). Nase und Kanonen passen in VERTICAL ins Sichtfenster (um die
   untere Bildmitte verkleinert). Graben: Striche unter 3 Einheiten an Paneelen weg (war 2).
 - RELEARN STICK ist ein Durchgang von 3 s mit Anzeige (Knueppel in alle Richtungen, dann loslassen), die
   Seite CONTROLS zeigt Mitte und Reichweite.
@@ -47,7 +47,7 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 | Weltraum (20) | 21k | 36k | 5 % |
 | Oberflaeche (26) | 19k | 33k | 5 % |
 | Graben Welle 1 (30) | 26k | 47k | 17 % |
-| Initialen (0F/10) | 14,5k | 26k | 0 |
+| Initialen (0F/10) | 19k | 26k | 0 |
 
 ## Bekannte Grenzen und offene Fragen
 
