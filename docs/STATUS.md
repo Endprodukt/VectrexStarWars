@@ -35,7 +35,8 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 - RELEARN STICK ist ein Durchgang von 3 s mit Anzeige (Knueppel in alle Richtungen, dann loslassen), die
   Seite CONTROLS zeigt Mitte und Reichweite.
 - Knueppel selbstkalibrierend, INVERT Y unter CONTROLS; Menue Knopf 1 im Attract / Knoepfe 3+4.
-- SD-Karte: `Star Wars.um2` (150 MHz) und `Star Wars 300.um2`. Image 505 KB von 520; Kommandoliste 12288.
+- SD-Karte = Ordner `sdcard/` (der eine Ort): `Star Wars.um2` (150 MHz) und `Star Wars 300.um2`, roms/, config/.
+  Image 510 KB von 520; Kommandoliste 12288.
 
 ## Messwerte (host_cost.c, BALANCED, VERTICAL; 30000 Zyklen = 50 Hz)
 

@@ -40,6 +40,6 @@ cd game
 mingw32-make host  < /dev/null   # Simulator build/sw_host.exe (SDL2.dll aus C:/msys64/mingw64/bin daneben)
 mingw32-make cost  < /dev/null   # Kostenmessung build/sw_cost.exe (echter Strichgenerator des Kits)
 mingw32-make uvm2  < /dev/null   # build_uvm2/starwars.um2
-mingw32-make sd    < /dev/null   # build_uvm2/sd/ fuer die Karte (ROMs selbst dazulegen)
+mingw32-make sd    < /dev/null   # beide Images nach ../sdcard/ (DER eine Ort: roms/, config/, Images; ganz auf die Karte)
 ```
 Simulator und Messung ohne Fenster: Umgebungsvariablen in `game/host/host_sdl.c` (Kopf) und `docs/RESUME.md`.

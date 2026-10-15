@@ -7,7 +7,7 @@ flackerfrei.
 ## Auf die Karte
 
 ```
-Star Wars.um2          aus game/build_uvm2/sd/ (mingw32-make sd)
+Star Wars.um2          aus sdcard/ (mingw32-make sd legt beide Images dort ab; der Ordner ist die Karte)
 Star Wars 300.um2      dasselbe mit 300 MHz Kerntakt (falls die 150-MHz-Fassung ruckelt)
 roms/starwars.zip      der eigene MAME-Satz (starwars1; auch starwars1.zip + starwars.zip oder starwar1.zip)
 ```

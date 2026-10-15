@@ -46,8 +46,8 @@ kommen Catwalks), `SW_SORT=0..5` (nur sw_cost: Sortier-Experimente; der Renderer
 
 ## Auf die Karte
 
-`mingw32-make sd < /dev/null` -> `build_uvm2/sd/Star Wars.um2`; dazu `roms/starwars.zip` (eigener MAME-Satz) auf
-die Karte. `config/STARWARS.CFG` und `config/STARWARS.NV` schreibt das Spiel selbst.
+`mingw32-make sd < /dev/null` -> `sdcard/Star Wars.um2` und `sdcard/Star Wars 300.um2`. Der Ordner `sdcard/` IST die
+Karte (roms/, config/, Images): ganz kopieren. Nur dieser eine Ort (Vorgabe 2026-10-15). `config/STARWARS.CFG` und `config/STARWARS.NV` schreibt das Spiel selbst.
 
 ## Naechste Schritte
 

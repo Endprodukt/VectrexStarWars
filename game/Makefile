@@ -4,7 +4,7 @@
 #   mingw32-make host  < /dev/null        Simulator am PC -> build/sw_host.exe
 #   mingw32-make cost  < /dev/null        Kostenmessung mit dem Strichgenerator des SDK -> build/sw_cost.exe
 #   mingw32-make uvm2  < /dev/null        Cartridge-Image -> build_uvm2/starwars.um2
-#   mingw32-make sd    < /dev/null        Image fertig fuer die SD-Karte -> build_uvm2/sd/
+#   mingw32-make sd    < /dev/null        beide Images in den Kartenordner ../sdcard/ (DER eine Ort)
 #
 # `< /dev/null` ist noetig: ohne geschlossene Standardeingabe haengt mingw32-make in dieser Umgebung.
 # Dieselben Quellen (src/) bauen fuer beide Ziele; nur host/ bzw. das SDK der UVMC2 sind verschieden.
@@ -90,17 +90,17 @@ include $(UVM2_SDK)/uvm2.mk
 
 # DIE SD-KARTE, fertig zum Kopieren: build_uvm2/sd/ enthaelt das Image unter seinem Namen fuer das Menue der UVMC2.
 # Die ROMs (roms/starwars.zip aus dem eigenen MAME-Satz) legt man selbst dazu.
-# Zwei Images: das normale (Kern mit dem Takt, den die Firmware laesst, 150 MHz) und eines mit 300 MHz
-# (UVM2_SYS_MHZ, im Kit "auf einer Konsole erprobt, freiwillig"; dort brauchte Star Wars ueber AAE ~12 statt
-# ~22-25 ms je Bild). Spiel, Ton und Liste bauen auf Kern 0; ob 150 MHz reichen, zeigt erst die Konsole (HUD: F).
+# DIE SD-KARTE IST EIN ORDNER: ../sdcard/ (Vorgabe des Besitzers 2026-10-15: nur EIN Ort). Dort liegen roms/,
+# config/ und die beiden Images: das normale (Kern mit dem Takt, den die Firmware laesst, 150 MHz) und eines mit
+# 300 MHz (UVM2_SYS_MHZ, im Kit "auf einer Konsole erprobt, freiwillig"). Den Ordner ganz auf die Karte kopieren.
+SD_DIR  = ../sdcard
 SD_NAME = Star Wars
 sd: uvm2
 	$(MAKE) uvm2 UVM2_BUILD=build_uvm2_300 UVM2_SYS_MHZ=300 < /dev/null
-	rm -rf build_uvm2/sd
-	mkdir -p build_uvm2/sd/roms
-	cp build_uvm2/$(UVM2_NAME).um2 "build_uvm2/sd/$(SD_NAME).um2"
-	cp build_uvm2_300/$(UVM2_NAME).um2 "build_uvm2/sd/$(SD_NAME) 300.um2"
-	@echo "=== SD-Karte: build_uvm2/sd/ (in die Wurzel der Karte kopieren; roms/starwars.zip aus dem eigenen MAME-Satz dazulegen) ==="
+	mkdir -p "$(SD_DIR)/roms" "$(SD_DIR)/config"
+	cp build_uvm2/$(UVM2_NAME).um2 "$(SD_DIR)/$(SD_NAME).um2"
+	cp build_uvm2_300/$(UVM2_NAME).um2 "$(SD_DIR)/$(SD_NAME) 300.um2"
+	@echo "=== SD-Karte: $(SD_DIR)/ (den ganzen Ordner auf die Karte; roms/starwars.zip aus dem eigenen MAME-Satz) ==="
 
 clean:
 	rm -rf build build_uvm2 build_uvm2_300
