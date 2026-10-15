@@ -462,6 +462,25 @@ static int bt_anchor(const bt_ent *e, unsigned sec, int32_t *ax, int32_t *ay)
     return 1;
 }
 
+/* The centre of the whole STAR WARS logo (x256): the union of the boxes of its tags (BANNER 0
+ * the colour, 1..6 the letter groups ST, A, R, W, A, RS). 0: not drawn in this frame. */
+static int logo_anchor(int32_t *ax, int32_t *ay)
+{
+    int16_t x0 = 32767, y0 = 32767, x1 = -32768, y1 = -32768;
+    for (unsigned k = 0; k <= 6; k++) {
+        const bt_ent *e = bt_lookup(SW_TAG(SW_TAG_BANNER, k));
+        if (!e || e->bx1 < e->bx0) continue;
+        if (e->bx0 < x0) x0 = e->bx0;
+        if (e->by0 < y0) y0 = e->by0;
+        if (e->bx1 > x1) x1 = e->bx1;
+        if (e->by1 > y1) y1 = e->by1;
+    }
+    if (x1 < x0) return 0;
+    *ax = ((int32_t)x0 + x1) * 2;      /* x256 / 4 -> x256, halved */
+    *ay = ((int32_t)y0 + y1) * 2;
+    return 1;
+}
+
 /* One buffered stroke onto the tube (deflection units, in place): the object around its
  * anchor or the line by position; then a dot gets its length, and the entry screen its
  * transform. */
@@ -483,12 +502,15 @@ static void sb_map(sstroke *s)
         map_obj(x0, y0, ax, ay, hud, big, &a, &c);
         map_obj(x1, y1, ax, ay, hud, big, &d, &e);
         if (sec == SW_TAG_BANNER && s_logo_q >= 0) {   /* the logo moves and shrinks with the crawl */
-            int32_t px, py;
-            map_pos(ax, ay, 0, &px, &py);
-            py += (int32_t)(((int64_t)(crawl_y(s_logo_q) - crawl_y(LOGO_Q0)) * s_ky0) >> 16);
-            const int32_t oy = py - (int32_t)(((int64_t)(crawl_y(s_logo_q) - crawl_y(LOGO_Q0)) * s_ky0) >> 16);
-            a = px + ((a - px) * s_logo_f >> 8); d = px + ((d - px) * s_logo_f >> 8);
-            c = py + ((c - oy) * s_logo_f >> 8); e = py + ((e - oy) * s_logo_f >> 8);
+            /* about the centre of the WHOLE logo: its six letter groups are six tags with six
+             * anchors, and shrunk each about its own the logo fell apart (console, 2026-10-15) */
+            int32_t lx, ly, px, py;
+            if (logo_anchor(&lx, &ly)) {
+                map_pos(lx, ly, 0, &px, &py);
+                const int32_t dy = (int32_t)(((int64_t)(crawl_y(s_logo_q) - crawl_y(LOGO_Q0)) * s_ky0) >> 16);
+                a = px + ((a - px) * s_logo_f >> 8); d = px + ((d - px) * s_logo_f >> 8);
+                c = py + dy + ((c - py) * s_logo_f >> 8); e = py + dy + ((e - py) * s_logo_f >> 8);
+            }
         }
     } else {
         map_pos(x0, y0, hud, &a, &c);
