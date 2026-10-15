@@ -12,6 +12,18 @@
 
 uint32_t vx_now_ms(void) { return v_millis(); }
 
+/* The console's window on the PC: SW_WIN="x,y" (half extents), otherwise what the kit measured on
+ * one console (+-18000 x +-20500, docs/12). Aspect 256. */
+void vx_console_window(int32_t *wx, int32_t *wy, int32_t *aspect_q8)
+{
+    *wx = 18000; *wy = 20500; *aspect_q8 = 256;
+    const char *s = getenv("SW_WIN");
+    if (s) {
+        *wx = (int32_t)strtol(s, (char **)&s, 0);
+        if (*s == ',') *wy = (int32_t)strtol(s + 1, NULL, 0);
+    }
+}
+
 static void sd_path(const char *path, char *out, size_t n)
 {
     const char *root = getenv("SW_SD");

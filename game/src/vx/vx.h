@@ -40,7 +40,8 @@ enum { VX_ORIENT_VERTICAL, VX_ORIENT_HORIZONTAL, VX_ORIENT_N };
 /* Picture placement (calibration) in deflection units, measured in the arcade picture
  * (x across, y up, as the player sees it; rotation happens afterwards). */
 typedef struct vx_pic {
-    int32_t size_x, size_y; /* half width, half height of the arcade picture */
+    int32_t size_x, size_y; /* half width, half height of the picture; 0: from the console's calibrated
+                             * window (the kit's WIN X / WIN Y), see vx_pic_size in render.c */
     int32_t off_x, off_y;   /* centre of the picture */
     int32_t win_x;          /* half visible width; anything further out is clipped (0: nothing) */
     int32_t hud_sx, hud_sy; /* per mille: HUD (score, shield, wave) pulled towards the centre, across and up */
@@ -104,6 +105,10 @@ uint8_t *vx_big_buffer(uint32_t bytes);  /* staging buffer for the ROM zips (PSR
 int      vx_audio_init(void);           /* 1: there is an output (the UVMC2 jack) */
 int      vx_audio_space(void);          /* samples (32 kHz, mono) the output wants right now */
 void     vx_audio_write(const int16_t *s, int n);
+/* The console's visible window (half extents in deflection units) and its aspect (256 = x and y
+ * units equally long), from the kit's calibration (uvm2.cfg: WIN X, WIN Y, ASPECT; defaults
+ * 15500 square and 256 until the wizard has measured the tube). */
+void     vx_console_window(int32_t *wx, int32_t *wy, int32_t *aspect_q8);
 uint32_t vx_list_cycles(void);           /* bus cycles of this frame's command list so far (estimate on the PC) */
 uint32_t vx_list_room(void);             /* commands that still fit into the command list */
 
@@ -150,6 +155,7 @@ void vx_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int bright);
 void vx_map(int32_t x256, int32_t y256, int hud, int32_t *dx, int32_t *dy);
 void vx_map_obj(int32_t x256, int32_t y256, int32_t ax, int32_t ay, int hud, int32_t *dx, int32_t *dy);
 void vx_map_mode(int fit);   /* 1: page (fits across into the visible window), 0: flight (fills the height) */
+void vx_pic_size(int orient, int32_t *sx, int32_t *sy);   /* the effective half width and height of the picture */
 
 /* ── Menu (menu.c) ───────────────────────────────────────────────────────── */
 int  vx_menu_active(void);

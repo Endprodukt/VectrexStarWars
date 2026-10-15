@@ -36,7 +36,8 @@ while f<9000:
 open('../shots/play.txt','w').write(';'.join(p))"
 ```
 
-Weitere Schalter: `SW_SET="profile 0,orient 1"` (Einstellungen wie in der Datei; ein Profil ueberschreibt
+Weitere Schalter: `SW_WIN=15500,15500` (Fenster der Konsole wie unkalibriert; Standard 18000,20500),
+`SW_SET="profile 0,orient 1"` (Einstellungen wie in der Datei; ein Profil ueberschreibt
 seine Stufen, also `profile 3,...` fuer Einzelwerte), `SW_TAGDUMP=bild,...` (Striche je Tag), `SW_REGDUMP=bild`
 (Zyklen je VIA-Register, nur sw_cost), `SW_CSV=1` (eine Zeile je Bild), `SW_RCDUMP=runde` (Routinen-Cache der
 Schrift), `SW_MODELDUMP=id,...` (Objektmodelle), `SW_FORCEPHASE=bild,phase` (z. B. `2700,0x11`: Explosion des
@@ -51,5 +52,7 @@ Karte (roms/, config/, Images): ganz kopieren. Nur dieser eine Ort (Vorgabe 2026
 
 ## Naechste Schritte
 
-Siehe `docs/STATUS.md`, "Aufgaben". Am Geraet zuerst das HUD (Knoepfe 1+4 zwei Sekunden halten): F = Bildrate,
-C = Buszyklen je Bild, D = verworfene Befehle (muss 0 sein), dazu S/B/L/P dieses Spiels.
+Siehe `docs/STATUS.md`, "Aufgaben". Am Geraet zuerst den Wizard des Kits (Knoepfe 2+3 beim Start): WIN X / WIN Y
+auf den Rand des Glases, davon nimmt das Spiel seine Bildgroesse (SIZE X/Y = 0 im Menue SCREEN). Dann das HUD
+(Knoepfe 1+4 zwei Sekunden halten): F = Bildrate, C = Buszyklen je Bild, D = verworfene Befehle (muss 0 sein),
+dazu S/B/L/P dieses Spiels.

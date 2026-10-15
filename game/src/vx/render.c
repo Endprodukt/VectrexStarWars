@@ -64,19 +64,47 @@ static int32_t s_dot_x, s_dot_y;    /* x256: shorter than this in both axes is a
 static int s_fit;
 
 #define DOT_LEN 64              /* deflection units: a dot as a stroke of this length (half a VPy unit) */
+static int32_t s_aspect = 256;  /* the console's aspect (kit calibration): device x is divided by it */
+
+/* The picture's half width and height in deflection units: the calibration's size_x/size_y, or
+ * with 0 (the default) from the console's visible window (the kit's calibration, WIN X / WIN Y:
+ * 15500 square until the wizard has measured the tube; one console showed +-18000 x +-20500),
+ * less 1/32 of margin. VERTICAL fills the window; HORIZONTAL lays the arcade width along the
+ * long axis, 4:3, as far as the short axis allows. So the whole picture, the sight included,
+ * lies on the glass of every console that has been calibrated once (owner 2026-10-15: "the
+ * sight never leaves the screen on the arcade machine"). */
+void vx_pic_size(int orient, int32_t *sx, int32_t *sy)
+{
+    const vx_pic *p = &vx_set.pic[orient == VX_ORIENT_HORIZONTAL];
+    int32_t wx, wy, asp;
+    vx_console_window(&wx, &wy, &asp);
+    wx -= wx / 32;
+    wy -= wy / 32;
+    int32_t x = wx, y = wy;
+    if (orient == VX_ORIENT_HORIZONTAL) {
+        x = wy; y = wy * 3 / 4;
+        if (y > wx) { y = wx; x = wx * 4 / 3; }
+    }
+    *sx = p->size_x > 0 ? p->size_x : x;
+    *sy = p->size_y > 0 ? p->size_y : y;
+}
 
 static void map_setup(void)
 {
     /* size_x = half width (255 units) for positions and shapes; size_y = half height (303 units)
      * for positions; shapes keep 4:3 of the width (ky0). */
     const vx_pic *p = vx_cur_pic();
-    s_kx  = (int32_t)(((int64_t)p->size_x << 16) / 32640);
-    s_ky0 = (int32_t)(((int64_t)p->size_x * 3 / 2 << 16) / (303 * 256));
-    s_ky  = (int32_t)(((int64_t)p->size_y * 2 << 16) / (303 * 256));
-    if (s_fit && p->win_x > 0 && p->win_x < p->size_x) {
-        s_kx  = (int32_t)((int64_t)s_kx * p->win_x / p->size_x);
-        s_ky0 = (int32_t)((int64_t)s_ky0 * p->win_x / p->size_x);
-        s_ky  = (int32_t)((int64_t)s_ky * p->win_x / p->size_x);
+    int32_t size_x, size_y, wx, wy;
+    vx_pic_size(vx_set.orient, &size_x, &size_y);
+    vx_console_window(&wx, &wy, &s_aspect);
+    if (s_aspect <= 0) s_aspect = 256;
+    s_kx  = (int32_t)(((int64_t)size_x << 16) / 32640);
+    s_ky0 = (int32_t)(((int64_t)size_x * 3 / 2 << 16) / (303 * 256));
+    s_ky  = (int32_t)(((int64_t)size_y * 2 << 16) / (303 * 256));
+    if (s_fit && p->win_x > 0 && p->win_x < size_x) {
+        s_kx  = (int32_t)((int64_t)s_kx * p->win_x / size_x);
+        s_ky0 = (int32_t)((int64_t)s_ky0 * p->win_x / size_x);
+        s_ky  = (int32_t)((int64_t)s_ky * p->win_x / size_x);
         s_hkx = s_kx;           /* on a page everything fits, the HUD too */
         s_hky = s_ky;
         s_hky0 = s_ky0;
@@ -149,8 +177,13 @@ void vx_map_obj(int32_t x256, int32_t y256, int32_t ax, int32_t ay, int hud, int
  * Vectrex; lying on its side that is right again). */
 static void out(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
 {
-    if (vx_set.orient == VX_ORIENT_HORIZONTAL) v_directDraw32(y0, -x0, y1, -x1, (uint8_t)b);
-    else v_directDraw32(x0, y0, x1, y1, (uint8_t)b);
+    int32_t dx0 = x0, dy0 = y0, dx1 = x1, dy1 = y1;
+    if (vx_set.orient == VX_ORIENT_HORIZONTAL) { dx0 = y0; dy0 = -x0; dx1 = y1; dy1 = -x1; }
+    if (s_aspect != 256) {      /* the console draws x units longer than y units by this much */
+        dx0 = (int32_t)((int64_t)dx0 * 256 / s_aspect);
+        dx1 = (int32_t)((int64_t)dx1 * 256 / s_aspect);
+    }
+    v_directDraw32(dx0, dy0, dx1, dy1, (uint8_t)b);
 }
 
 /* ── Brightness ──────────────────────────────────────────────────────────── */

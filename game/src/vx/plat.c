@@ -5,6 +5,7 @@
 #include <vectrex/vectrexInterface.h>
 
 #include "uvm2_bus.h"
+#include "uvm2_config.h"
 #include "uvm2_draw.h"
 #include "uvm2_jack.h"
 #include "uvm2_psram.h"
@@ -45,6 +46,15 @@ uint8_t *vx_big_buffer(uint32_t bytes)
 {
     if (uvm2_psram_ready != 1 || bytes > 0x100000u) return 0;
     return (uint8_t *)(uintptr_t)(UVM2_PSRAM_NO_CACHE + 0x600000u);
+}
+
+/* The console's window from the kit's calibration (uvm2_config.h; the wizard with buttons 2+3
+ * at start-up sets WIN X / WIN Y / ASPECT by eye; before that 15500 square). */
+void vx_console_window(int32_t *wx, int32_t *wy, int32_t *aspect_q8)
+{
+    *wx = uvm2_screen_win_x > 0 ? uvm2_screen_win_x : 15500;
+    *wy = uvm2_screen_win_y > 0 ? uvm2_screen_win_y : 15500;
+    *aspect_q8 = uvm2_screen_aspect_q8 > 0 ? uvm2_screen_aspect_q8 : 256;
 }
 
 uint32_t vx_list_cycles(void) { return uvm2_list_cycles(); }

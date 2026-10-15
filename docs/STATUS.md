@@ -13,13 +13,21 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
   **Eine Sortierung der Zuege (gierig im Gitter, -15 % Zyklen am PC) war auf der Konsole "komplett wobbly"
   (Besitzer, 2026-10-14) und ist wieder raus**: die Reihenfolge bestimmt den Strahlweg, und eine, die sich
   mit jeder Bewegung aendert, verschiebt die Linien von Bild zu Bild. Das Kit warnt davor (Invariante 4).
+- **Bildgroesse aus dem kalibrierten Fenster der Konsole** (2026-10-15): SIZE X/Y stehen auf 0 = "das Fenster, das
+  das Kit fuer diese Konsole kennt" (uvm2.cfg WIN X / WIN Y / ASPECT, Wizard mit Knoepfen 2+3 beim Start;
+  unkalibriert 15500 quadratisch), minus 1/32 Rand. So liegt das ganze Spielfeld samt Fadenkreuz auf dem Glas
+  (am Automaten verlaesst das Fadenkreuz nie das Bild). **Am Geraet also einmal den Wizard des Kits laufen lassen
+  und WIN X / WIN Y auf den Rand des Glases setzen**; danach passt jedes Spiel. SIZE X/Y im Menue SCREEN
+  ueberschreiben das bei Bedarf; DEFAULTS setzt zurueck auf das Fenster.
+- Nase und Kanonen sind in allen Profilen AN (PLANE ALL): "Schnauze genau so raus wie die Fluegel" war eine
+  Beschwerde ueber das abgeschnittene Bild, keine Anweisung (Missverstaendnis 2026-10-14, bereinigt 2026-10-15).
 - Bildlage **VERTICAL auf dem ganzen Schirm** (2026-10-15, "als haetten wir 1983 fuer die Vectrex portiert"):
-  die Positionen fuellen die hohe Roehre (+-16500 x +-19500), jedes Objekt (Schiff, Fadenkreuz, Schuss, Textzeile,
+  die Positionen fuellen die hohe Roehre (das Fenster der Konsole), jedes Objekt (Schiff, Fadenkreuz, Schuss, Textzeile,
   Logo) behaelt um seinen Anker die Proportionen des Automaten; Linien ueber das Bild (Graben, Sterne, Laser,
   Paneele) gehen mit den Positionen. Nichts wird abgeschnitten, das Fadenkreuz ueber einem Gegner bleibt
   darueber, die Laser beginnen an den Kanonenspitzen. Dafuer bildet der Strichpuffer erst am Bildende ab
-  (render.c, Kopf). HORIZONTAL: das reine 4:3-Bild, gedreht, wie gehabt. Alte Einstellungsdateien
-  (cfgver < 3) werden beim Laden auf die neuen Werte gesetzt.
+  (render.c, Kopf). HORIZONTAL: das reine 4:3-Bild, gedreht, entlang der langen Achse des Fensters. Alte
+  Einstellungsdateien (cfgver < 4) werden beim Laden auf die neuen Werte gesetzt.
 - Kommentare im Quelltext sind Englisch (Vorgabe 2026-10-15); Doku und Commits Deutsch.
 - Schild als **Striche** (SHIELD = BARS, Standard): je Schild ein senkrechter Strich oben in der Mitte.
 - Profile ARCADE / BALANCED (Standard) / SMOOTH / CUSTOM; einzeln: Sterne, Nase+Kanonen, Schild als Zahl,

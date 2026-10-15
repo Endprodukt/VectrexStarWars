@@ -26,12 +26,13 @@ void vx_settings_apply_profile(vx_settings *s, int profile)
         s->stars = VX_STARS_ALL; s->plane = VX_PLANE_ALL; s->shield = VX_SHIELD_GAUGE;
         s->attract = VX_ATTRACT_FULL; s->budget = 0; s->trench = VX_TRENCH_FULL; s->occl = 0; s->depth = 0;
         break;
-    case VX_PROF_BALANCED:      /* the default: what is hardly missed is dropped */
-        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_BARS;
+    case VX_PROF_BALANCED:      /* the default: what is hardly missed is dropped; nose and guns stay
+                                 * (owner 2026-10-15: "the guns are missing" - they belong to the picture) */
+        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_ALL; s->shield = VX_SHIELD_BARS;
         s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = 1;
         break;
     case VX_PROF_SMOOTH:        /* as steady as possible */
-        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_OFF; s->shield = VX_SHIELD_BARS;
+        s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_ALL; s->shield = VX_SHIELD_BARS;
         s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = 1;
         break;
     default:
@@ -46,21 +47,17 @@ void vx_settings_defaults(vx_settings *s)
     vx_settings_apply_profile(s, VX_PROF_BALANCED);
     s->bright = 96;
     s->hz = 50;
-    /* VERTICAL (owner's requirement 2026-10-15: the whole tube, nothing cut off): positions
-     * fill the visible window of the upright tube (about +-18000 x +-20500 measured on one
-     * console, docs/08 and 12 of the kit; a little margin here), the objects keep the arcade
-     * proportions (render.c). HORIZONTAL: rotated, the arcade width lies along the long axis
-     * of the tube; the plain 4:3 picture, the height (then across) stays within the 15500. */
-    s->cfgver = 3;
+    /* Picture size: 0 = from the console's calibrated window (the kit's WIN X / WIN Y, set in
+     * its wizard with buttons 2+3 at start-up; render.c vx_pic_size). VERTICAL (owner's
+     * requirement 2026-10-15: the whole tube, nothing cut off, the sight always on the glass)
+     * fills the window, the objects keep the arcade proportions; HORIZONTAL: rotated, the plain
+     * 4:3 picture along the long axis. */
+    s->cfgver = 4;
     s->orient = VX_ORIENT_VERTICAL;
-    s->pic[VX_ORIENT_VERTICAL].size_x = 16500;
-    s->pic[VX_ORIENT_VERTICAL].size_y = 19500;
     s->pic[VX_ORIENT_VERTICAL].win_x = 0;
     s->pic[VX_ORIENT_VERTICAL].hud_sx = 1000;
     s->pic[VX_ORIENT_VERTICAL].hud_sy = 1000;
     s->pic[VX_ORIENT_VERTICAL].hud_y = 0;
-    s->pic[VX_ORIENT_HORIZONTAL].size_x = 19500;
-    s->pic[VX_ORIENT_HORIZONTAL].size_y = 14625;
     s->pic[VX_ORIENT_HORIZONTAL].hud_sx = 1000;
     s->pic[VX_ORIENT_HORIZONTAL].hud_sy = 1000;
     s->invert_y = 0;
@@ -90,12 +87,12 @@ static int fields(vx_settings *s, field *f)
     F("bright", bright, 20, 127);
     F("hz", hz, 50, 60);
     F("orient", orient, 0, VX_ORIENT_N - 1);
-    F("size_x", pic[0].size_x, 4000, 32000);
-    F("size_y", pic[0].size_y, 3000, 24000);
+    F("size_x", pic[0].size_x, 0, 32000);
+    F("size_y", pic[0].size_y, 0, 24000);
     F("off_x", pic[0].off_x, -8000, 8000);
     F("off_y", pic[0].off_y, -8000, 8000);
-    F("hsize_x", pic[1].size_x, 4000, 32000);
-    F("hsize_y", pic[1].size_y, 3000, 24000);
+    F("hsize_x", pic[1].size_x, 0, 32000);
+    F("hsize_y", pic[1].size_y, 0, 24000);
     F("hoff_x", pic[1].off_x, -8000, 8000);
     F("hoff_y", pic[1].off_y, -8000, 8000);
     F("win_x", pic[0].win_x, 0, 24000);
@@ -158,14 +155,16 @@ int vx_settings_load_from(const char *path)
             }
         }
     }
-    /* A file from before the whole-tube VERTICAL (cfgver < 3; < 2: cropped picture, 25333 wide;
-     * 2: the 4:3 picture on the width only): placement to the new defaults, the rest stays. */
-    if (vx_set.cfgver < 3) {
+    /* A file from before the picture size came from the console's window (cfgver < 4; < 2:
+     * cropped picture, 25333 wide; 2: the 4:3 picture on the width only; 3: fixed 16500 x 19500):
+     * both placements to the new defaults, the rest stays. */
+    if (vx_set.cfgver < 4) {
         vx_settings def;
         vx_settings_defaults(&def);
         vx_set.pic[VX_ORIENT_VERTICAL] = def.pic[VX_ORIENT_VERTICAL];
+        vx_set.pic[VX_ORIENT_HORIZONTAL] = def.pic[VX_ORIENT_HORIZONTAL];
         if (vx_set.cfgver < 2 && vx_set.shield == VX_SHIELD_NUMBER) vx_set.shield = VX_SHIELD_BARS;
-        vx_set.cfgver = 3;
+        vx_set.cfgver = 4;
     }
     /* A chosen profile determines the savings; only CUSTOM takes them individually. */
     if (vx_set.profile != VX_PROF_CUSTOM) vx_settings_apply_profile(&vx_set, vx_set.profile);

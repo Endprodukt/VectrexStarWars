@@ -143,8 +143,14 @@ static void change(sw_machine *m, int line, int d)
     case L_RECAL:   if (!d) vx_input_reset_cal(); break;
     case L_SOUND:   if (d) vx_set.sound = !vx_set.sound; break;
     case L_VOLUME:  vx_set.volume = step(vx_set.volume, d * 16, 0, 256, 0); break;
-    case L_SIZE_X:  vx_cur_pic()->size_x = step(vx_cur_pic()->size_x, d * 100, 4000, 32000, 0); break;
-    case L_SIZE_Y:  vx_cur_pic()->size_y = step(vx_cur_pic()->size_y, d * 100, 3000, 24000, 0); break;
+    case L_SIZE_X: case L_SIZE_Y: {
+        /* 0 in the settings = the console's window; stepping starts from the effective value */
+        int32_t sx, sy;
+        vx_pic_size(vx_set.orient, &sx, &sy);
+        if (line == L_SIZE_X) vx_cur_pic()->size_x = step(sx, d * 100, 4000, 32000, 0);
+        else vx_cur_pic()->size_y = step(sy, d * 100, 3000, 24000, 0);
+        break;
+    }
     case L_OFF_X:   vx_cur_pic()->off_x = step(vx_cur_pic()->off_x, d * 100, -8000, 8000, 0); break;
     case L_OFF_Y:   vx_cur_pic()->off_y = step(vx_cur_pic()->off_y, d * 100, -8000, 8000, 0); break;
     case L_WIN_X:   vx_cur_pic()->win_x = step(vx_cur_pic()->win_x, d * 100, 0, 24000, 0); break;
@@ -230,8 +236,11 @@ static int number_of(int line)
     case L_BRIGHT: return vx_set.bright;
     case L_SENS: return vx_set.sens;
     case L_VOLUME: return vx_set.volume;
-    case L_SIZE_X: return vx_cur_pic()->size_x;
-    case L_SIZE_Y: return vx_cur_pic()->size_y;
+    case L_SIZE_X: case L_SIZE_Y: {
+        int32_t sx, sy;
+        vx_pic_size(vx_set.orient, &sx, &sy);
+        return line == L_SIZE_X ? sx : sy;
+    }
     case L_OFF_X: return vx_cur_pic()->off_x;
     case L_OFF_Y: return vx_cur_pic()->off_y;
     case L_WIN_X: return vx_cur_pic()->win_x;

@@ -218,7 +218,15 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
   (DOT_LEN/kx), Verlaengerung nach der Abbildung.
 - Kosten (host_cost, BALANCED): praktisch unveraendert (Weltraum 21,7k, Oberflaeche 19,8k, Graben Welle 1 27,5k
   Mittel / 48k Max, Highscores 43,7k, Anleitung 22,4k / 54,9k Max; 3A-3C sind der Tod im Graben, 36k).
-  cfgver 3: alte Dateien bekommen die neue VERTICAL-Lage (hud_y 0).
+- **Bildgroesse aus dem Fenster der Konsole** (noch am 2026-10-15: auf dem Geraet des Besitzers verliess das
+  Fadenkreuz bei +-16500 x +-19500 das Bild - sein Glas zeigt offenbar weniger als das eine vermessene; am
+  Automaten bleibt das Fadenkreuz immer im Bild, es reicht bis 112 von 127,5 Einheiten): size_x/size_y = 0
+  heisst "das Fenster des Kits" (uvm2_screen_win_x/y, uvm2_config.h; Wizard Knoepfe 2+3, WIN X / WIN Y auf den
+  Rand des Glases; unkalibriert 15500 quadratisch) minus 1/32 (render.c vx_pic_size). Der ASPECT des Kits
+  (aspect_q8) wird in out() auf die Geraete-x-Achse angewandt (256 = nichts). HORIZONTAL: Automatenbreite auf
+  der langen Achse, 4:3, soweit die kurze reicht. Am PC: SW_WIN="x,y", sonst 18000,20500. cfgver 4: alte
+  Dateien bekommen fuer beide Lagen 0 (auto). Nase und Kanonen in BALANCED/SMOOTH wieder AN (das "raus wie
+  die Fluegel" vom 2026-10-14 war eine Beschwerde, kein Wunsch).
 - **Kommentare im Quelltext auf Englisch** (Vorgabe des Besitzers 2026-10-15), per Skript geprueft, dass sich
   dabei nur Kommentare aenderten (Code ohne Kommentare gehasht, vorher/nachher gleich; Ausnahme die fuenf
   Dateien des Layouts). Doku und Commits bleiben Deutsch.
