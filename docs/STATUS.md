@@ -27,6 +27,10 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
   dem Todesstern) als Striche von 64 Einheiten, damit sie auf der Roehre sicher leuchten; auf dem Todesstern
   nur jeder zweite. Das Budget laesst keine Sterne mehr weg (sie blinkten sonst), nur noch Truemmer;
   BALANCED hat ein Viertel der Sterne.
+- Initialeneingabe neu gesetzt (ATTRACT SHORT): nur der Buchstabenrahmen (1,4-fach, Buchstaben 1,9-fach), die
+  Zeile des Spielers (1,5-fach) und das Fadenkreuz; die fuenf Meldungen und die anderen Zeilen fallen weg:
+  70k -> 14,5k Zyklen (977 -> 186 Striche). Nase und Kanonen passen in VERTICAL ins Sichtfenster (um die
+  untere Bildmitte verkleinert). Graben: Striche unter 3 Einheiten an Paneelen weg (war 2).
 - RELEARN STICK ist ein Durchgang von 3 s mit Anzeige (Knueppel in alle Richtungen, dann loslassen), die
   Seite CONTROLS zeigt Mitte und Reichweite.
 - Knueppel selbstkalibrierend, INVERT Y unter CONTROLS; Menue Knopf 1 im Attract / Knoepfe 3+4.
@@ -42,8 +46,8 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 | Highscores (0C), Auswahl (0E) | 39-42k | 44k | immer (~36 Bilder/s) |
 | Weltraum (20) | 21k | 36k | 5 % |
 | Oberflaeche (26) | 19k | 33k | 5 % |
-| Graben Welle 1 (30) | 27k | 48k | 24 % |
-| Initialen (3A) | 37k | 42k | immer |
+| Graben Welle 1 (30) | 26k | 47k | 17 % |
+| Initialen (0F/10) | 14,5k | 26k | 0 |
 
 ## Bekannte Grenzen und offene Fragen
 
@@ -54,7 +58,7 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
   Spezifikation des RP2350 (150 MHz), mehr Waerme und Strom aus dem Modulschacht. Nur nehmen, wenn 150 nicht
   reichen.
 - Ton nur ueber die Buchse, nicht ueber den Vectrex-Lautsprecher.
-- Volle Textseiten (Highscores, Auswahl des Todessterns, Initialen) laufen mit ~42 statt 50 Bildern/s.
+- Volle Textseiten (Highscores, Auswahl des Todessterns) laufen mit ~36 statt 50 Bildern/s.
 - Graben mit Catwalks (ab Welle 4) liegt im Mittel am Budget; moeglich: Catwalks selbst vereinfachen,
   Paneele nur nah zeichnen.
 - Zerstoerung der Bunker (Farbe 0) nur im Code geprueft, nicht gespielt.

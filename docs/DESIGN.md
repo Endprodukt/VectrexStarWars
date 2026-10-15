@@ -171,3 +171,10 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
   (SHOT, 52 Striche): jeder zweite Strich, Helligkeit x 1,5, keine Tiefenstufe. RELEARN STICK als Durchgang
   mit Anzeige (input.c relearn_step): Reichweite ab +-32 waechst mit den Ausschlaegen, die Mitte ist die Lage
   beim Loslassen (wartet bis 10 s darauf).
+- **Initialeneingabe** (2026-10-15, "ein Flicker-Fest": 977 Striche, 70k Zyklen; die Phase ist ENT/ENT+1,
+  0F/10, nicht 3A - das ist der Tod im Graben): Meldungen und die neun fremden Zeilen weg (die Zeile des
+  Spielers ist die weisse, s.color == 7), der Buchstabenrahmen um seine Mitte (Umgrenzung des vorigen Bildes,
+  bt_ent.px*) um ENTRY_P in die Bildmitte vergroessert, die Buchstaben selbst um ENTRY_G (Deltas in den
+  ROM-Routinen bei depth > 0), die Zeile um ENTRY_ROW, das Fadenkreuz mit dem Rahmen (es waehlt die
+  Buchstaben). Ergebnis 186 Striche, 14,5k. Test: SW_FORCERAM=3000,0x485C,0x99 (Punktzahl 99 Mio.).
+- **Nase und Kanonen in VERTICAL**: PLANE um die untere Bildmitte mit win_x/size_x verkleinert (0,65).

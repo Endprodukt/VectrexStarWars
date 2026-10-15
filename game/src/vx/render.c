@@ -129,7 +129,7 @@ static int bright_of(unsigned zz, unsigned lum)
 static int s_hud;                   /* der laufende Strich gehoert zu einer Anzeige */
 static unsigned s_sec, s_key;       /* Abschnitt und Schluessel des laufenden Tags */
 static int s_trench_simple;         /* Einstellung trench: Innenleben ferner Paneele weg */
-#define TRENCH_MIN (2 * 256)        /* kuerzer als 2 AVG-Einheiten (x256) */
+#define TRENCH_MIN (3 * 256)        /* kuerzer als 3 AVG-Einheiten (x256); 2 war dem Besitzer noch etwas zu viel (2026-10-15) */
 static int s_dim = 256;             /* Helligkeit des laufenden Stuecks in 1/256 (Ausblenden) */
 /* Das Logo zeichnet seine Vorderseite hell und die Tiefenkanten dunkler (ZZ je Vektor): 243
  * Wechsel der Helligkeit in einem Bild, und jeder Wechsel trennt die Kette (gemessen
@@ -219,10 +219,29 @@ typedef struct bt_ent {
     uint32_t cost;              /* zuletzt gemessene Kosten (Buszyklen) */
     uint32_t now;               /* in diesem Bild bisher */
     int16_t  bx0, by0, bx1, by1;    /* Umgrenzung in diesem Bild */
+    int16_t  px0, py0, px1, py1;    /* Umgrenzung im vorigen Bild (fertig) */
 } bt_ent;
 static bt_ent s_bt[BT_SIZE];
 static bt_ent *s_bt_cur;        /* der Tag, der gerade gezeichnet wird */
+static bt_ent *bt_find(unsigned tag);
 static int s_depth;
+/* ── Die Eingabe der Initialen (Phasen ENT, ENT+1), neu gesetzt (Besitzer 2026-10-15: "ein
+ * Flicker-Fest", 977 Striche, 70000 Zyklen): mit ATTRACT SHORT bleiben nur der Buchstabenrahmen
+ * (ALPHABET: A-Z, Unterstrich, RUB, END, der gewaehlte Buchstabe), die Zeile des Spielers
+ * (die weisse) und das Fadenkreuz. Die fuenf Meldungen und die anderen neun Zeilen fallen weg.
+ * Der Rahmen wird um ENTRY_P um seine Mitte vergroessert und in die Bildmitte gerueckt, die
+ * Buchstaben selbst noch um ENTRY_G (Deltas in den ROM-Routinen), die Zeile des Spielers um
+ * ENTRY_ROW um ihre Mitte; das Fadenkreuz geht mit dem Rahmen, damit es die Buchstaben trifft.
+ * Mitten aus der Umgrenzung des vorigen Bildes (bt_ent). */
+static int s_entry;
+#define ENTRY_P   360           /* 1/256: der Rahmen (Lage der Buchstaben); +-100 -> +-112 Einheiten quer 
+#define ENTRY_G   352           /* 1/256: die Buchstaben selbst (zusammen 1,7-fach) */
+#define ENTRY_ROW 384           /* 1/256: die Zeile des Spielers */
+static int phase_entry(void);
+/* Nase und Kanonen des X-Wings (PLANE) in der Lage VERTICAL: das Bild ist quer beschnitten,
+ * die Kanonen in den unteren Ecken lagen ausserhalb (Besitzer 2026-10-15). Um die untere
+ * Bildmitte verkleinert, gleiches Seitenverhaeltnis, so weit, dass sie ins Sichtfenster passen. */
+static int32_t s_plane_k = 256;
 static unsigned s_shot_n;       /* Striche des laufenden Feuerballs */
 static unsigned s_dot_n;        /* Punkte des laufenden Tags */
 #define DOT_LEN 64              /* Ablenkeinheiten: ein Punkt als Strich dieser Laenge (halbe VPy-Einheit) */
@@ -277,6 +296,11 @@ static void stroke(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
         b = b * 3 / 2;
         if (b > 127) b = 127;
     }
+    if (s_sec == SW_TAG_PLANE && s_plane_k < 256) {
+        x0 = x0 * s_plane_k >> 8; x1 = x1 * s_plane_k >> 8;
+        y0 = EDGE_B + ((y0 - EDGE_B) * s_plane_k >> 8);
+        y1 = EDGE_B + ((y1 - EDGE_B) * s_plane_k >> 8);
+    }
     stroke_raw(x0, y0, x1, y1, b);
 }
 
@@ -310,6 +334,18 @@ static void stroke_raw(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
         if (hx > t->bx1) t->bx1 = clamp16(hx);
         if (ly < t->by0) t->by0 = clamp16(ly);
         if (hy > t->by1) t->by1 = clamp16(hy);
+    }
+    if (s_entry && (s_sec == SW_TAG_ALPHABET || s_sec == SW_TAG_SITE || s_sec == SW_TAG_HISCORE)) {
+        /* um die Mitte des Rahmens (ALPHABET, voriges Bild) in die Bildmitte, bzw. die Zeile um
+         * ihre eigene Mitte */
+        bt_ent *ref = s_sec == SW_TAG_HISCORE ? s_bt_cur : bt_find(SW_TAG(SW_TAG_ALPHABET, 0));
+        if (ref && ref->ext) {
+            const int32_t cx = (ref->px0 + ref->px1) / 2, cy = (ref->py0 + ref->py1) / 2;
+            int32_t tx = cx, ty = cy, k = ENTRY_ROW;
+            if (s_sec != SW_TAG_HISCORE) { vx_map(0, 0, 0, &tx, &ty); k = ENTRY_P; }
+            a = tx + ((a - cx) * k >> 8); d = tx + ((d - cx) * k >> 8);
+            c = ty + ((c - cy) * k >> 8); e = ty + ((e - cy) * k >> 8);
+        }
     }
     /* ein Kraftfeld des Grabens: seine Striche haengen aneinander (7 Kanten, 8 Ecken), die
      * Ecken werden fuer den Umriss gesammelt (sb_flush) */
@@ -558,6 +594,7 @@ static int phase_attract(void) { return s_phase >= SW_PHSBNR && s_phase <= SW_PH
 static const uint8_t INS_ITEM[5] = { SW_MS_FLI + 1, SW_MS_FLI + 4, SW_MS_FLI + 8, SW_MS_FLI + 11, SW_MS_FLI + 13 };
 static unsigned s_ins_max;      /* hoechste Zeile der Anleitung im vorigen Bild */
 static int phase_ins(void) { return s_phase >= SW_PHSINS && s_phase <= SW_PHSINS + 1; }
+static int phase_entry(void) { return s_phase >= SW_PHSENT && s_phase <= SW_PHSENT + 1; }
 static unsigned ins_first_shown(void)
 {
     unsigned k = 0;
@@ -811,6 +848,7 @@ static void bt_finish(void)
             if (h > w) w = h;
             w >>= 6;
             e->ext = (uint8_t)(w > 255 ? 255 : w);
+            e->px0 = e->bx0; e->py0 = e->by0; e->px1 = e->bx1; e->py1 = e->by1;
         }
         e->bx0 = e->by0 = 32767; e->bx1 = e->by1 = -32768;
     }
@@ -822,7 +860,10 @@ static void bt_finish(void)
     memset(s_bt, 0, sizeof s_bt);
     for (unsigned i = 0; i < n; i++) {
         bt_ent *e = bt_find(keep[i].tag);
-        if (e) { e->cost = keep[i].cost; e->drop = keep[i].drop; e->ext = keep[i].ext; }
+        if (e) {
+            e->cost = keep[i].cost; e->drop = keep[i].drop; e->ext = keep[i].ext;
+            e->px0 = keep[i].px0; e->py0 = keep[i].py0; e->px1 = keep[i].px1; e->py1 = keep[i].py1;
+        }
     }
 }
 
@@ -856,6 +897,7 @@ static int tag_hidden(unsigned tag, int *hud)
         /* Titel (FLIGHT INSTRUCTIONS TO RED FIVE) und PULL TRIGGER TO START weg: der laengste
          * Punkt (2., vier Zeilen) allein sind rund 360 Striche, mehr passt nicht ruhig. */
         if (phase_ins() && sec == SW_TAG_MESS && (key == SW_MS_FLI || key == SW_MS_STR)) return 1;
+        if (phase_entry() && sec == SW_TAG_MESS) return 1;   /* die fuenf Meldungen der Initialeneingabe */
         /* die Schildzahl in Punkt 1 ("FOR 6 COLLISIONS") ist eine Meldung fuer sich (FLZ + 1) */
         if (phase_ins() && sec == SW_TAG_MESS && key == SW_MS_FLZ + 1 && ins_first_shown() > INS_ITEM[0]) return 1;
         if (sec == SW_TAG_SPMESS) return 1;         /* der Lauftext kommt aus crawl_draw */
@@ -1014,6 +1056,11 @@ void vx_render_frame(const sw_machine *m)
     s_xp_step = 1;
     s_occl = vx_set.occl;
     s_depth = vx_set.depth;
+    s_entry = s_short && phase_entry();
+    {
+        const vx_pic *pp = vx_cur_pic();
+        s_plane_k = (pp->win_x > 0 && pp->win_x < pp->size_x) ? pp->win_x * 256 / pp->size_x : 256;
+    }
     s_sb_n = 0;
     s_wg_n = 0;
     s_wg_open = -1;
@@ -1097,7 +1144,10 @@ void vx_render_frame(const sw_machine *m)
             pc = (w & 0x1fff) << 1;
             continue;
         }
-        int32_t nx = s.x + scaled(&s, dx), ny = s.y + scaled(&s, dy);
+        int32_t sdx = scaled(&s, dx), sdy = scaled(&s, dy);
+        if (s_entry && s_sec == SW_TAG_ALPHABET && depth) { sdx = sdx * ENTRY_G >> 8; sdy = sdy * ENTRY_G >> 8; }
+        int32_t nx = s.x + sdx, ny = s.y + sdy;
+        if (s_entry && s_sec == SW_TAG_HISCORE && s.color != 7) zz = 0;   /* nur die Zeile des Spielers (weiss) */
         /* Farbe 0 ist auf dem Farbmonitor des Automaten schwarz, also unsichtbar: so zeichnet das
          * Spiel zerstoerte Bunker und Turmspitzen weiter (gdview, VGCOFF). Graben einfach: an
          * Wandpaneelen und Geschuetzen (nicht den Kraftfeldern) faellt weg, was kuerzer als
