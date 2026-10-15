@@ -251,22 +251,24 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
 - Geschuetze (PANEL 4/5, TDSWGA, 16 Punkte, 25 Kanten, SW_MODELDUMP=12): die Kanten 16-24 sind der Lauf (16..64
   Modelleinheiten), der Koerper 128..512. Ein fester Kantenindex ist unsicher (mehrere Geschuetze je Tag, bjbclp
   laesst Kanten aus), darum nach Bildschirmlaenge: TURRET_MIN 8 Einheiten (Paneele 3). Details erscheinen erst nah.
-- Anleitung (Besitzer: "Screen 1 Punkte 1-3, naechster Screen 4-5" als stehende Seiten, nicht Zeile fuer Zeile,
-  wie das Spiel sie alle 1,6 s nachschreibt): ins_draw zeichnet die Seiten selbst (Texte ueber TMESS wie der
-  Lauftext, Schrift aus dem Routinen-Cache, Zeilen 2,6 Glyphenhoehen auseinander, Block mittig, laengste Zeile
-  auf 240/256 der Breite); die Zeilen des Spiels (FLI+1..FLZ+4, Titel, PULL TRIGGER) sind ausgeblendet. Seite 2
-  ab dem Moment, in dem ins_scan in den Tags des VG-RAM Punkt 4 findet (beide Listenpuffer; so kennt das Bild den
-  Stand ohne Verzoegerung). Die Schildzahl ("6".."9", FLZ+1..FLZ+4, welche in der Liste steht) kommt in die
-  Luecke von Zeile 3. Seite 1: 963 Striche, 69k Zyklen, 11323 Befehle (Liste 12288) - mehr Text passt nicht.
-- Logo unter dem Lauftext ("wie im Original nach hinten wegfahren; Obi-Wan kommt danach; es muss nicht ganz weg,
-  rechne aus, wie lange es bleiben kann"): VWBNNR laesst es ab Runde 0x40 bis 0xF8 kleiner werden und dimmt es
-  mit (9 s). Hier ab dem ersten Lauftext-Alarm des Spiels (TSPMAL): in sb_map um (0, LOGO_HORIZON 100 Einheiten,
-  ueber dem Lauftextfenster, das bei +70 endet) auf LOGO_FAR 80/256 verkleinert, auf 192/256 gedimmt, LOGO_SHRINK
-  125 Bilder; der Lauftext beginnt CRAWL_DELAY 52 Runden spaeter (2,5 s), also darunter. Rechnung: das volle Logo
-  kostet rund 25k (544 Striche, die Laenge zaehlt nicht), eine halbe Zeile 3,5k, Budget 30k - neben dem vollen
-  Logo passt eine Zeile. Darum verliert das kleine Logo seine Kanten mit zz < 7 (nur die Vorderkanten bleiben:
-  103 Striche, rund 5k), dann passen gut fuenf halbe Zeilen daneben; gemessen bleibt es rund 6 s, bis das Bild
-  ueber dem Budget liegt (s_over aus bt_plan), dann LOGO_FADE 50 Bilder bis 0.
+- Anleitung, dritter Anlauf (zwei Seiten zu zwei Punkten, dann stehende Seiten 1-3 / 4-5 mit 963 Strichen und
+  22 Bildern/s: "flimmert immer noch"; Besitzer: "scrollen wie den Logo-Text, oben ausblenden"): derselbe
+  Lauftext wie der Titeltext (crawl_setup/crawl_draw, eine Zeilenliste s_cl je Phase): Titel, Leerzeile, die
+  fuenf Punkte mit Leerzeilen dazwischen, Schildzahl ("6".."9", FLZ+1..FLZ+4, welche in der Liste steht) in der
+  Luecke von Zeile 3 (line_text); Zeit aus PH_TIM (200h abwaerts, gemessen 32,4 s je Phase, INS_RATE_Q8 4045),
+  u = 200h - PH_TIM. 18,5k im Mittel, Max 27,6k. Die Zeilen des Spiels (FLI..FLZ+4) und PULL TRIGGER sind aus.
+- Logo im Titel-Lauftext (Besitzer: "Logo und Schrift im gleichen Tempo nach oben; erst schneller und dann der
+  Text hinterher ist nicht gut"): das Logo ist das erste Element des Lauftexts. Beim Alarm (TSPMAL) steht es
+  an der Stelle einer Zeile bei LOGO_Q0 57/256 des Fensters (seine Mitte liegt gemessen 46 Einheiten unter der
+  Bildmitte); danach q = LOGO_Q0 + u/win, Hoehe crawl_y(q) - crawl_y(LOGO_Q0) relativ zu seiner Lage, Groesse
+  crawl_f(q)/crawl_f(LOGO_Q0) um seinen Anker (sb_map), Ausblenden ab q > 150 wie eine Zeile, weg ab 256. Der
+  Text wartet LOGO_LEAD 55/256 des Fensters (gut eine Sekunde), bis seine erste Zeile unten einlaeuft: mit 38
+  Vorsprung (erster Versuch) holte sie das Logo sofort ein (Halbhoehe 60 Einheiten, die Perspektive drueckt oben
+  zusammen). Ab LOGO_FRONT_Q 150 nur die Vorderkanten (zz 7: 103 von 544 Strichen, 5k statt 25k), sonst passte
+  der Text nicht daneben (Rechnung: Budget 30k, halbe Zeile 3,5k). 20-29k im Lauf.
+- BRIGHTNESS: bright_of skaliert i (0..255) mit bright/128; bei 96 ist ein normaler Strich (lum 80h, i 128) 96
+  und ein Feuerball 1,5x = 144 -> 127: kaum heller. Standard jetzt 72 (normal 72, Feuerball 2x = 127); cfgver 5
+  stellt Dateien mit 96 um.
 - Trefferzone (Besitzer: "ein bisschen groesser, aber nicht viel"): sw_machine.hit_fudge (0 = Automat), in
   shipview.c zum Fadenkreuzradius 10 der Schiffe und in ground.c zu dem der Bunker und Tuerme addiert;
   SW_HIT_FUDGE 6 bei HIT BOX = WIDER (GAME, Standard). Markiert "(Vectrex port: plus hit_fudge)"; die einzige

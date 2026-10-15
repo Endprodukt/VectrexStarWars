@@ -37,20 +37,22 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
     TOWERS, der Bonus und alles, was einmal am Wellenende steht, bleibt.
   - Geschuetze im Graben (PANEL 4/5) einfacher: Striche unter 8 Einheiten weg (die 9 Detailkanten des Modells),
     bis das Geschuetz nah ist. Graben Welle 1 damit 30k im Mittel (war 34k).
-  - Anleitung als ZWEI STEHENDE SEITEN, vom Renderer selbst gezeichnet (ins_draw, Texte aus TMESS, Schrift aus dem
-    Routinen-Cache): Seite 1 = Punkte 1-3 komplett ab Beginn der Phase (mit der Schildzahl in Zeile 3), Seite 2
-    = Punkte 4 und 5, sobald das Spiel Punkt 4 erreicht hat. Die Zeilen des Spiels werden nicht gezeichnet. Seite 1
-    sind 963 Striche, 69k Zyklen (22 Bilder/s), 11323 Befehle von 12288: die Grenze der Liste.
-  - Lauftext in halben Zeilen (am Leerzeichen nahe der Mitte geteilt), doppelt so grosse Schrift, gleiche Kosten
-    (23k im Mittel). Das Logo faehrt wie im Original zum Horizont zurueck (in 2,5 s auf 31 %, oben im Bild),
-    erst dann beginnt der Text darunter (Obi-Wan kommt danach, nichts steht uebereinander). Klein bleibt es
-    stehen, nur mit seinen Vorderkanten (103 statt 544 Striche, rund 5k Zyklen), solange das Bild ins Budget
-    passt: gemessen rund 6 s Text neben dem Logo; das erste Bild ueber dem Budget startet das Ausblenden (1 s).
+  - Anleitung als LAUFTEXT wie der Titeltext (stehende Seiten mit drei Punkten flimmerten mit 22 Bildern/s):
+    Titel, fuenf Punkte mit Leerzeile, Schildzahl in Zeile 3, als halbe Zeilen durch dasselbe perspektivische
+    Fenster, Zeit aus PH_TIM der Phase (32 s). 18,5k im Mittel, Max 27,6k, nie ueber dem Budget.
+  - Titeltext in halben Zeilen (am Leerzeichen nahe der Mitte geteilt), doppelt so grosse Schrift (23k im
+    Mittel). Das Logo ist das erste Element des Lauftexts: es steht beim Start ein Stueck vor der ersten Zeile
+    und bewegt sich von da an genau wie eine Zeile an dieser Stelle (gleiches Tempo, perspektivisch kleiner,
+    oben ausgeblendet, dann weg); ab einem Viertel des Fensters nur noch seine Vorderkanten (103 statt 544
+    Striche), damit der Text daneben ins Budget passt (Spitze 36k fuer wenige Bilder).
   - Trefferzone der Gegner etwas groesser (GAME, HIT BOX = WIDER, Standard): im Spielkern (shipview.c, ground.c)
     der Fadenkreuzradius 10 plus 6 Einheiten bei Schiffen, Bunkern und Tuermen; ARCADE waehlbar. Das ist die
     einzige Abweichung vom bit-genauen Kern (Vorgabe des Besitzers 2026-10-15).
   - Auf der Oberflaeche auch "50,000 FOR SHOOTING ALL TOWERS" weg (HINT TEXTS aus); CLEARED ALL LASER TOWERS
     bleibt.
+  - BRIGHTNESS Standard 72 statt 96 (alte Dateien mit 96 werden umgestellt, cfgver 5): mit 96 war ein normaler
+    Strich schon fast am Maximum 127, die Feuerbaelle konnten nicht heller sein ("der Schuss sieht nicht heller
+    aus"). Feuerbaelle jetzt doppelt so hell wie der Rest (bis 127).
 - Bildlage **VERTICAL auf dem ganzen Schirm** (2026-10-15, "als haetten wir 1983 fuer die Vectrex portiert"):
   die Positionen fuellen die hohe Roehre (das Fenster der Konsole), jedes Objekt (Schiff, Fadenkreuz, Schuss, Textzeile,
   Logo) behaelt um seinen Anker die Proportionen des Automaten; Linien ueber das Bild (Graben, Sterne, Laser,
@@ -90,7 +92,7 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 |---|---|---|---|
 | Logo (06) | 20k | 26k | 0 |
 | Lauftext (06) | 13-30k | 33k | 5 % |
-| Anleitung (08, Seiten 1-3 und 4-5) | 29k | 69k | 44 % |
+| Anleitung (08, als Lauftext) | 18,5k | 28k | 0 |
 | Highscores (0C), Auswahl (0E) | 39-42k | 44k | immer (~36 Bilder/s) |
 | Weltraum (20) | 27k (22k ohne Kanonen) | 42k | 40 % |
 | Oberflaeche (26) | 27k (21k) | 42k | 14 % |

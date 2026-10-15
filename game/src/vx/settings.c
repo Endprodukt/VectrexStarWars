@@ -49,14 +49,14 @@ void vx_settings_defaults(vx_settings *s)
 {
     memset(s, 0, sizeof *s);
     vx_settings_apply_profile(s, VX_PROF_BALANCED);
-    s->bright = 96;
+    s->bright = 72;         /* a normal stroke well below the maximum, so the fireballs can be brighter (render.c) */
     s->hz = 50;
     /* Picture size: 0 = from the console's calibrated window (the kit's WIN X / WIN Y, set in
      * its wizard with buttons 2+3 at start-up; render.c vx_pic_size). VERTICAL (owner's
      * requirement 2026-10-15: the whole tube, nothing cut off, the sight always on the glass)
      * fills the window, the objects keep the arcade proportions; HORIZONTAL: rotated, the plain
      * 4:3 picture along the long axis. */
-    s->cfgver = 4;
+    s->cfgver = 5;
     s->orient = VX_ORIENT_VERTICAL;
     s->pic[VX_ORIENT_VERTICAL].win_x = 0;
     s->pic[VX_ORIENT_VERTICAL].hud_sx = 1000;
@@ -173,7 +173,11 @@ int vx_settings_load_from(const char *path)
         /* the number was the default of the first builds and survived in a CUSTOM profile
          * (owner 2026-10-15: "still a number instead of the bars") */
         if (vx_set.shield == VX_SHIELD_NUMBER) vx_set.shield = VX_SHIELD_BARS;
-        vx_set.cfgver = 4;
+    }
+    /* cfgver < 5: the old default brightness 96 left no room for brighter fireballs */
+    if (vx_set.cfgver < 5) {
+        if (vx_set.bright == 96) vx_set.bright = 72;
+        vx_set.cfgver = 5;
     }
     /* A chosen profile determines the savings; only CUSTOM takes them individually. */
     if (vx_set.profile != VX_PROF_CUSTOM) vx_settings_apply_profile(&vx_set, vx_set.profile);
