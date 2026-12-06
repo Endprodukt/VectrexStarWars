@@ -1,16 +1,16 @@
-# Stil und Konventionen
+# Style and conventions
 
-- Kommentare im Quelltext: IMMER Englisch (Vorgabe 2026-10-15), auch die Marker "(Vectrex port: ...)" im
-  Spielkern. Doku und Commits: Deutsch (ASCII-Umschreibung ae/oe/ue/ss).
-  Sichtbare Texte im Spiel: Englisch, in Grossbuchstaben (die Schrift des Automaten kennt nur diese).
-- Der Spielkern `game/src/sw/` bleibt so nah am Pi-Port und an der Quelle von 1983 wie moeglich. Jede Aenderung
-  daran traegt den Vermerk "(Vectrex-Port: ...)" und darf den Spielzustand nicht veraendern.
-- Konstanten mit Herkunft: gemessen (womit, wann) oder abgeleitet (woraus). Messwerte stehen in docs/DESIGN.md.
-- Ganzzahlig, keine Gleitkommazahlen (soft-float auf der UVMC2). Grosse Puffer `static` (4 KB Stack).
-- Was fehlschlagen kann, zaehlt mit (vx_rstats.list_full, vx_budget_dropped, vx_rc_misses).
+- Source comments: ALWAYS English (requirement 2026-10-15), including the markers "(Vectrex port: ...)" in the
+  game core. Documentation and commit messages: English as well (requirement 2026-12-06; before that German).
+  Visible texts in the game: English, in capital letters (the arcade machine's font only has those).
+- The game core `game/src/sw/` stays as close as possible to the Pi port and to the 1983 source. Every change
+  to it carries the note "(Vectrex port: ...)" and must not change the game state.
+- Constants with their origin: measured (with what, when) or derived (from what). Measurements are in docs/DESIGN.md.
+- Integer only, no floating point (soft-float on the UVMC2). Large buffers `static` (4 KB stack).
+- Whatever can fail is counted (vx_rstats.list_full, vx_budget_dropped, vx_rc_misses).
 
-## Darstellung
+## Presentation
 
-- Menue und Testbilder in der Schrift des Automaten (`vx_text`), Werte rechts in einer Spalte, die gewaehlte Zeile
-  hell (120) mit Strich davor, andere gedimmt (55). Wenige Zeilen je Seite: jeder Textstrich kostet ~80 Zyklen.
-- Helligkeit: eine normale Linie des Automaten (Intensitaet 128) = Einstellung BRIGHTNESS (Standard 96).
+- Menu and test pictures in the arcade machine's font (`vx_text`), values on the right in one column, the selected
+  row bright (120) with a bar in front, the others dimmed (55). Few rows per page: every text stroke costs ~80 cycles.
+- Brightness: a normal line of the arcade machine (intensity 128) = setting BRIGHTNESS (default 96).

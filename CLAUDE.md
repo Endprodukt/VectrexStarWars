@@ -1,49 +1,49 @@
-# Projektkontext fuer Claude Code
+# Project context for Claude Code
 
-Star Wars (Atari 1983) fuer Vectrex + UVMC2 (Ultimate Vectrex Multicart 2, RP2350). Kein Emulator: das Spiel ist der
-von Hand nach C portierte Automat aus `F:\Star Wars New` (Star Wars Enhanced, `src/game`, `src/mbox`, `src/core`),
-hier als eigenstaendige Kopie in `game/src/sw/`. Die Enhanced-Erweiterungen (enhance.c, Dogfight, Verdeckung,
-Zwischenbilder) gehoeren NICHT hierher (Vorgabe des Besitzers 2026-10-14: unabhaengiger Port).
-Sprache: **Kommentare im Quelltext IMMER Englisch** (Vorgabe des Besitzers 2026-10-15; gilt fuer game/, host/,
-Makefile, tools/). Doku (docs/, README, CLAUDE.md) und Commits: Deutsch. Sichtbare Texte im Spiel: Englisch.
-Aenderungen am kopierten Spielkern sind mit "(Vectrex port: ...)" markiert.
+Star Wars (Atari 1983) for Vectrex + UVMC2 (Ultimate Vectrex Multicart 2, RP2350). Not an emulator: the game is the
+arcade machine ported to C by hand from `F:\Star Wars New` (Star Wars Enhanced, `src/game`, `src/mbox`, `src/core`),
+here as an independent copy in `game/src/sw/`. The Enhanced extensions (enhance.c, dogfight, occlusion,
+in-between frames) do NOT belong here (owner's requirement 2026-10-14: independent port).
+Language: **English everywhere**: source comments (owner's requirement 2026-10-15; applies to game/, host/,
+Makefile, tools/), documentation (docs/, README, CLAUDE.md) and commit messages (owner's requirement 2026-12-06).
+Visible texts in the game: English. Changes to the copied game core are marked with "(Vectrex port: ...)".
 
-Lies zuerst `docs/STATUS.md` (Stand, Fehler, Aufgaben), dann `docs/RESUME.md` (so geht es weiter) und
-`docs/DESIGN.md` (Architektur, Messwerte, Entscheidungen). Stil: `docs/STYLE.md`.
+Read `docs/STATUS.md` first (state, bugs, tasks), then `docs/RESUME.md` (how to continue) and
+`docs/DESIGN.md` (architecture, measurements, decisions). Style: `docs/STYLE.md`.
 
-## Regeln
-- Das UVMC2 Starter Kit (`uvmc2-starter-kit/`, nicht eingecheckt; `git clone --recurse-submodules
-  https://github.com/tullulah/uvmc2-starter-kit.git`, pico-sdk 2.2.0 nach `third_party/pico-sdk`) ist die technische
-  Referenz: `docs/09-source-map.md` dort zuerst. Kein Eingriff in dessen `sdk/`.
-- Spielcode nur in `game/src/`, ganzzahlig (kein float; soft-float auf der UVMC2). Der Spielkern (`src/sw/`) bleibt
-  bit-genau das Original: Sparen, Kuerzen, Umsortieren passiert im Renderer (`src/vx/render.c`) ueber die Tags der
-  Displayliste, nie im Spiel. Ausnahme: reine Tags (z. B. gas.c, Schild als Zahl) aendern nichts am Spielzustand.
-  Einzige gewollte Abweichung im Spielzustand: `sw_machine.hit_fudge` (Trefferzone, Vorgabe 2026-10-15), als
-  Option HIT BOX schaltbar, 0 = Automat.
-- Strahlbudget in BUSZYKLEN: 30000 je 50-Hz-Bild. Gemessen: rund 46 Zyklen je Rampe, die Laenge zaehlt kaum; ein
-  Textstrich kostet mit seinem Sprung rund 80. Nach jeder Aenderung am Zeichnen `mingw32-make cost` und ein Lauf von
-  `build/sw_cost.exe` (Attract und gespieltes Skript, docs/RESUME.md). `dropped` muss 0 bleiben.
-- NIE die Reihenfolge der Striche aendern (keine Sortierung, kein Umdrehen von Zuegen): auf der Konsole wackelt dann
-  alles (gemessen 2026-10-14; Kit CLAUDE.md, Invariante 4). Der Strahlweg ist Teil der Geometrie.
-- RAM: das Image liegt ganz im SRAM (520 KB). Stand 2026-10-14: 500 KB (`arm-none-eabi-size
-  build_uvm2/pico/starwars.elf`) - es ist VOLL. Die Kommandoliste hat 12288 Befehle, der Strichpuffer 1024 Striche
-  (render.c). Neue grosse Felder nur mit Ersatz (PSRAM ueber den ungecachten Alias, siehe plat.c).
-- Nie Inhalt weglassen, um Budget zu sparen (Vorgabe 2026-10-14): nur Sterne und Truemmer duerfen fallen.
-- Kern-Stack 4 KB: grosse Felder `static` (`-fstack-usage`, groesster Rahmen 384 Byte).
-- Quellen mit Edit/Write bearbeiten, nicht per Shell-Heredoc: Backslashes (`\n`) gehen dabei kaputt (mehrfach passiert).
-  Python-Hilfsskripte in den Scratchpad schreiben und mit `python -I datei` starten.
-- `mingw32-make` immer mit `< /dev/null`; vorher `source tools/env.sh`.
-- ROMs (MAME-Satz starwars1 bzw. starwars.zip) nie einchecken oder weitergeben; zum Testen liegt eine Kopie in
+## Rules
+- The UVMC2 Starter Kit (`uvmc2-starter-kit/`, not checked in; `git clone --recurse-submodules
+  https://github.com/tullulah/uvmc2-starter-kit.git`, pico-sdk 2.2.0 into `third_party/pico-sdk`) is the technical
+  reference: `docs/09-source-map.md` there first. No changes to its `sdk/`.
+- Game code only in `game/src/`, integer only (no float; soft-float on the UVMC2). The game core (`src/sw/`) stays
+  bit-exact to the original: saving, shortening and reordering happen in the renderer (`src/vx/render.c`) via the
+  tags of the display list, never in the game. Exception: pure tags (e.g. gas.c, shield as a number) change nothing
+  in the game state. The only intended deviation in the game state: `sw_machine.hit_fudge` (hit zone, requirement
+  2026-10-15), switchable as option HIT BOX, 0 = arcade machine.
+- Beam budget in BUS CYCLES: 30000 per 50 Hz frame. Measured: about 46 cycles per ramp, the length hardly matters;
+  a text stroke costs about 80 including its jump. After every change to drawing, `mingw32-make cost` and a run of
+  `build/sw_cost.exe` (attract and played script, docs/RESUME.md). `dropped` must stay 0.
+- NEVER change the order of the strokes (no sorting, no reversing of paths): everything wobbles on the console then
+  (measured 2026-10-14; kit CLAUDE.md, invariant 4). The beam path is part of the geometry.
+- RAM: the image lives entirely in SRAM (520 KB). As of 2026-10-14: 500 KB (`arm-none-eabi-size
+  build_uvm2/pico/starwars.elf`) - it is FULL. The command list has 12288 commands, the stroke buffer 1024 strokes
+  (render.c). New large arrays only with a replacement (PSRAM via the uncached alias, see plat.c).
+- Never leave out content to save budget (requirement 2026-10-14): only stars and debris may be dropped.
+- Core stack 4 KB: large arrays `static` (`-fstack-usage`, largest frame 384 bytes).
+- Edit sources with Edit/Write, not via shell heredoc: backslashes (`\n`) get broken that way (happened several times).
+  Write Python helper scripts into the scratchpad and run them with `python -I file`.
+- Always run `mingw32-make` with `< /dev/null`; `source tools/env.sh` first.
+- Never check in or pass on ROMs (MAME set starwars1 or starwars.zip); a copy for testing is in
   `sdcard/roms/` (gitignored).
 
-## Bauen
+## Building
 ```
 source tools/env.sh
 cd game
-mingw32-make host  < /dev/null   # Simulator build/sw_host.exe (SDL2.dll aus C:/msys64/mingw64/bin daneben)
-mingw32-make cost  < /dev/null   # Kostenmessung build/sw_cost.exe (echter Strichgenerator des Kits)
+mingw32-make host  < /dev/null   # simulator build/sw_host.exe (SDL2.dll from C:/msys64/mingw64/bin next to it)
+mingw32-make cost  < /dev/null   # cost measurement build/sw_cost.exe (the kit's real stroke generator)
 mingw32-make uvm2  < /dev/null   # build_uvm2/starwars.um2
-mingw32-make wasm  < /dev/null   # Browser: build_wasm/ (index.html, starwars.js, .wasm); emsdk unter ~/emsdk; per HTTP ausliefern
-mingw32-make sd    < /dev/null   # beide Images nach ../sdcard/ (DER eine Ort: roms/, config/, Images; ganz auf die Karte)
+mingw32-make wasm  < /dev/null   # browser: build_wasm/ (index.html, starwars.js, .wasm); emsdk in ~/emsdk; serve over HTTP
+mingw32-make sd    < /dev/null   # both images to ../sdcard/ (THE one place: roms/, config/, images; copy it whole to the card)
 ```
-Simulator und Messung ohne Fenster: Umgebungsvariablen in `game/host/host_sdl.c` (Kopf) und `docs/RESUME.md`.
+Simulator and measurement without a window: environment variables in `game/host/host_sdl.c` (header) and `docs/RESUME.md`.
