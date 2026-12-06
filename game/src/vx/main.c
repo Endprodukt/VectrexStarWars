@@ -87,6 +87,13 @@ static void rom_error(const char *msg)
     }
 }
 
+/* Entering initials: phases ENT and ENT+1 (0F/10) while UPDFLG points at the initials. */
+static int in_entry(const sw_machine *m)
+{
+    const uint8_t ph = RAM8((sw_machine *)m, SW_PHASE);
+    return (ph == SW_PHSENT || ph == SW_PHSENT + 1) && !(RAM8((sw_machine *)m, SW_UPDFLG) & 0x80);
+}
+
 /* Attract mode (banner through high scores): nobody is playing, the stick may learn. */
 static int in_attract(const sw_machine *m)
 {
@@ -151,6 +158,7 @@ int main(void)
         /* Menu: in attract mode with button 1 (which then does not start a game; 2 to 4 do),
          * at any time with 3+4 together (owner's requirement 2026-10-14). */
         const int attract = in_attract(&s_m) && !vx_menu_active();
+        vx_input_steer(vx_set.entry_steer && in_entry(&s_m) && !vx_menu_active());
         vx_input_frame(attract, attract ? 0x0e : 0x0f);
         if (!vx_menu_active() && (vx_input_menu_combo() || (attract && (vx_in.pressed & 1)))) vx_menu_open(&s_m);
 

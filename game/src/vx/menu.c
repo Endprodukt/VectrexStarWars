@@ -34,9 +34,9 @@ enum {
     /* GRAPHICS */
     L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_HINTS, L_TRENCH, L_OCCL, L_DEPTH, L_BUDGET, L_BRIGHT, L_HZ, L_PACE,
     /* CONTROLS */
-    L_INVERT, L_SENS, L_RECAL,
+    L_INVERT, L_SENS, L_RECAL, L_ENTRY,
     /* SCREEN */
-    L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_WIN_X, L_HUD_SX, L_HUD_SY, L_HUD_X, L_HUD_Y, L_TRENCH_W, L_SCREEN_RESET,
+    L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_WIN_X, L_HUD_SX, L_HUD_SY, L_HUD_X, L_HUD_Y, L_TRENCH_W, L_BEAM, L_SCREEN_RESET,
     /* GAME */
     L_OPT_BONUS, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_MUSIC, L_SOUND, L_VOLUME, L_HITBOX,
     L_BACK
@@ -47,10 +47,10 @@ typedef struct page { const char *title; uint8_t lines[13]; } page;
 static const page PAGES[P_N] = {
     { "OPTIONS",  { L_PROFILE, L_ORIENT, L_GO_GRAPHICS, L_GO_CONTROLS, L_GO_SCREEN, L_GO_GAME, L_EXIT } },
     { "GRAPHICS", { L_STARS, L_PLANE, L_SHIELD, L_ATTRACT, L_HINTS, L_TRENCH, L_OCCL, L_DEPTH, L_BUDGET, L_BRIGHT, L_HZ, L_PACE, L_BACK } },
-    { "CONTROLS", { L_INVERT, L_SENS, L_RECAL, L_BACK } },
+    { "CONTROLS", { L_INVERT, L_SENS, L_ENTRY, L_RECAL, L_BACK } },
     /* SCREEN: only what fits the picture to the glass (owner 2026-10-15: "far too crowded, duplicate
      * options"); VISIBLE WIDTH and the HUD scale stay in the file (win_x, hud_sx/sy), without a line */
-    { "SCREEN",   { L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_HUD_X, L_HUD_Y, L_TRENCH_W, L_SCREEN_RESET, L_BACK } },
+    { "SCREEN",   { L_SIZE_X, L_SIZE_Y, L_OFF_X, L_OFF_Y, L_HUD_X, L_HUD_Y, L_TRENCH_W, L_BEAM, L_SCREEN_RESET, L_BACK } },
     { "GAME",     { L_SOUND, L_VOLUME, L_HITBOX, L_OPT_SHIELDS, L_OPT_DIFF, L_OPT_BSHIELDS, L_OPT_BONUS, L_OPT_MUSIC, L_BACK } },
 };
 
@@ -60,6 +60,8 @@ static const char *const PLANE_NAME[VX_PLANE_N] = { "ON", "GUNS ONLY", "NOSE ONL
 static const char *const SHIELD_NAME[VX_SHIELD_N] = { "GAUGE", "NUMBER", "BARS" };
 static const char *const ATTRACT_NAME[VX_ATTRACT_N] = { "FULL", "SHORT" };
 static const char *const TRENCH_NAME[VX_TRENCH_N] = { "FULL", "SIMPLE" };
+/* dim tubes (user request 2026-10-26: towers hardly visible at full strength, flat without it) */
+static const char *const DEPTH_NAME[VX_DEPTH_N] = { "OFF", "LOW", "MEDIUM", "HIGH", "FULL" };
 static const char *const PACE_NAME[3] = { "LIKE 6809", "ARCADE", "20 FPS" };
 static const char *const OFFON[2] = { "OFF", "ON" };
 static const char *const ORIENT_NAME[VX_ORIENT_N] = { "VERTICAL", "HORIZONTAL" };
@@ -104,6 +106,7 @@ static int step(int v, int d, int lo, int hi, int wrap)
 }
 
 static void custom(void) { vx_set.profile = VX_PROF_CUSTOM; }
+static void beam_pattern(void);
 
 /* Change a line (d = -1/+1) or execute it (d = 0, button 1). */
 static void change(sw_machine *m, int line, int d)
@@ -130,7 +133,7 @@ static void change(sw_machine *m, int line, int d)
     case L_HINTS:   if (d) { vx_set.hints = !vx_set.hints; custom(); } break;
     case L_TRENCH:  if (d) { vx_set.trench = step(vx_set.trench, d, 0, VX_TRENCH_N - 1, 1); custom(); } break;
     case L_OCCL:    if (d) { vx_set.occl = !vx_set.occl; custom(); } break;
-    case L_DEPTH:   if (d) { vx_set.depth = !vx_set.depth; custom(); } break;
+    case L_DEPTH:   if (d) { vx_set.depth = step(vx_set.depth, d, 0, VX_DEPTH_N - 1, 1); custom(); } break;
     case L_BUDGET:  if (d) { vx_set.budget = !vx_set.budget; custom(); } break;
     case L_BRIGHT:  vx_set.bright = step(vx_set.bright, d * 4, 40, 127, 0); break;
     case L_HZ:      if (d) vx_set.hz = vx_set.hz == 50 ? 60 : 50; break;
@@ -142,6 +145,7 @@ static void change(sw_machine *m, int line, int d)
         }
         break;
     case L_INVERT:  if (d) vx_set.invert_y = !vx_set.invert_y; break;
+    case L_ENTRY:   if (d) vx_set.entry_steer = !vx_set.entry_steer; break;
     case L_SENS:    vx_set.sens = step(vx_set.sens, d * 50, 500, 2000, 0); break;
     case L_RECAL:   if (!d) vx_input_reset_cal(); break;
     case L_SOUND:   if (d) vx_set.sound = !vx_set.sound; break;
@@ -163,6 +167,13 @@ static void change(sw_machine *m, int line, int d)
     case L_HUD_X:   vx_cur_pic()->hud_x = step(vx_cur_pic()->hud_x, d * 100, -8000, 8000, 0); break;
     case L_HUD_Y:   vx_cur_pic()->hud_y = step(vx_cur_pic()->hud_y, d * 100, -8000, 8000, 0); break;
     case L_TRENCH_W: vx_cur_pic()->trench_w = step(vx_cur_pic()->trench_w ? vx_cur_pic()->trench_w : 1000, d * 50, 700, 1600, 0); break;
+    case L_BEAM:
+        /* the kit's calibration screen (uvm2_config_wizard): ZERO straightens text that leans,
+         * TAIL closes shapes, SCALE sets the size; it saves config/uvm2.cfg for every game.
+         * Without this line it only opened with buttons 2+3 held at start-up (user feedback
+         * 2026-10-26: "no option to straighten the text") */
+        if (!d) { vx_beam_wizard(beam_pattern); vx_input_hold(); }
+        break;
     case L_SCREEN_RESET:
         if (!d) {
             vx_settings def;
@@ -207,12 +218,13 @@ static const char *label_of(const sw_machine *m, int line, char *val)
     case L_HINTS:       strcpy(val, OFFON[vx_set.hints != 0]); return "HINT TEXTS";
     case L_TRENCH:      strcpy(val, TRENCH_NAME[vx_set.trench]); return "TRENCH DETAIL";
     case L_OCCL:        strcpy(val, OFFON[vx_set.occl != 0]); return "SOLID BARRIERS";
-    case L_DEPTH:       strcpy(val, OFFON[vx_set.depth != 0]); return "DEPTH SHADING";
+    case L_DEPTH:       strcpy(val, DEPTH_NAME[vx_set.depth]); return "DEPTH SHADING";
     case L_BUDGET:      strcpy(val, OFFON[vx_set.budget != 0]); return "BUDGET LIMIT";
     case L_BRIGHT:      return "BRIGHTNESS";
     case L_HZ:          strcpy(val, vx_set.hz == 60 ? "60" : "50"); return "REFRESH";
     case L_PACE:        strcpy(val, PACE_NAME[vx_set.pace]); return "GAME SPEED";
     case L_INVERT:      strcpy(val, OFFON[vx_set.invert_y != 0]); return "INVERT Y";
+    case L_ENTRY:       strcpy(val, vx_set.entry_steer ? "STAYS" : "CENTERS"); return "INITIALS SIGHT";
     case L_SENS:        return "SENSITIVITY";
     case L_RECAL:       return "RELEARN STICK";
     case L_SOUND:       strcpy(val, OFFON[vx_set.sound != 0]); return "SOUND";
@@ -228,6 +240,7 @@ static const char *label_of(const sw_machine *m, int line, char *val)
     case L_HUD_X:       return "HUD X";
     case L_HUD_Y:       return "HUD Y";
     case L_TRENCH_W:    return "TRENCH WIDTH";
+    case L_BEAM:        return "BEAM CALIBRATION";
     case L_SCREEN_RESET: return "DEFAULTS";
     case L_OPT_BONUS:    v = sw_option_get(m, 3, &max); strcpy(val, BONUS_VALUE[v & 7]); return "BONUS ADDER";
     case L_OPT_SHIELDS:  v = sw_option_get(m, 4, &max); strcpy(val, SHIELDS_VALUE[v & 3]); return "SHIELDS";
@@ -273,7 +286,51 @@ static void itoa_s(int v, char *d)
 }
 
 /* ── Test pattern of the picture calibration ─────────────────────────────── */
-static void screen_pattern(void)
+/* TRENCH WIDTH: a trench instead of the circle, stretched across like the game's (render.c
+ * sb_map: trench lines about the picture centre by trench_w / 1000), so the width can be judged
+ * from the menu (owner 2026-10-26: "pointless if you cannot see a trench"). Walls and floor as
+ * open sections receding to the vanishing point (VANISH_Y in render.c), joined by the long lines. */
+static void trench_pattern(void)
+{
+    const vx_pic *p = vx_cur_pic();
+    const int32_t tw = p->trench_w ? p->trench_w : 1000, ox = p->off_x;
+    const int32_t vy = -26 * 256, hw = 14000, fy = -39000, ty = 38400;     /* x256: vanishing point, half width, floor, top */
+    static const int16_t F[5] = { 256, 150, 88, 52, 30 };                   /* 1/256: depth of each section */
+    int32_t px[4] = { 0 }, py[4] = { 0 }, qx[4], qy[4];
+    for (int i = 0; i < 5; i++) {
+        const int32_t ax[4] = { -hw, -hw, hw, hw }, ay[4] = { ty, fy, fy, ty };
+        for (int k = 0; k < 4; k++) {
+            int32_t x = ax[k] * F[i] / 256, y = vy + (ay[k] - vy) * F[i] / 256;
+            vx_map(x, y, 0, &qx[k], &qy[k]);
+            qx[k] = ox + (int32_t)((int64_t)(qx[k] - ox) * tw / 1000);
+        }
+        const int b = 100 - i * 14;
+        vx_line(qx[0], qy[0], qx[1], qy[1], b);
+        vx_line(qx[1], qy[1], qx[2], qy[2], b);
+        vx_line(qx[2], qy[2], qx[3], qy[3], b);
+        if (i) for (int k = 0; k < 4; k++) vx_line(px[k], py[k], qx[k], qy[k], 70);
+        for (int k = 0; k < 4; k++) { px[k] = qx[k]; py[k] = qy[k]; }
+    }
+}
+
+/* BEAM CALIBRATION: the reference to judge ZERO by (owner 2026-10-26: "a line or two of text
+ * with a straight line above, to know what it must lie against"). Rows of the arcade font drawn
+ * exactly like the game's text, under one long line and beside another: a long line is one ramp
+ * and barely carries a wrong zero, a row of text is many short ones and leans. Right when every
+ * row runs parallel to the top line and the columns stand parallel to the left one. Also the
+ * figure the kit's wizard shows for its other fields (its ZERO page has its own, the same idea
+ * in the SDK's font). Device units, upper half: the wizard's list is in the lower half. */
+static void beam_pattern(void)
+{
+    static const char *const ROWS[] = { "HIGH SCORES", "1. OBI   1,285,353", "2. WAN   1,110,936", "3. HAN   1,024,650" };
+    const int32_t left = -12600, top = 13600, x = -12000, size = 760, step = 1700;
+    int32_t y = top - 400 - size;
+    vx_line(left, top, -left, top, 110);                                  /* the top line */
+    vx_line(left, top, left, y - 3 * step - 900, 110);                    /* the left line */
+    for (unsigned r = 0; r < sizeof ROWS / sizeof ROWS[0]; r++, y -= step) vx_text(x, y, size, 100, ROWS[r]);
+}
+
+static void screen_pattern(int line)
 {
     /* Edge of the arcade frame (where the positions reach), centre cross, circle: as the
      * arcade machine would show them, in the mapping of the flight and with the values
@@ -292,6 +349,8 @@ static void screen_pattern(void)
         vx_line(-p->win_x, yb, -p->win_x, yt, 100);
         vx_line(p->win_x, yb, p->win_x, yt, 100);
     }
+    if (line == L_TRENCH_W) { trench_pattern(); return; }
+    if (line == L_BEAM) { beam_pattern(); return; }
     int32_t cx, cy, ex, ey;
     vx_map(0, 0, 0, &cx, &cy);
     /* Radius 64 x units; equally long on the glass are 64 * 303 / 255 * 4 / 3 y units (the arcade
@@ -393,14 +452,19 @@ void vx_menu_frame(sw_machine *m)
         char val[24];
         const char *lab = label_of(m, line, val);
         if (is_number_line(line)) itoa_s(number_of(line), val);
-        screen_pattern();
+        screen_pattern(line);
         int32_t w = vx_text_width(size, lab);
         vx_text(-w / 2, 3600, size, 120, lab);
         if (val[0]) vx_text(-vx_text_width(size, val) / 2, 1800, size, 120, val);
         vx_text(-vx_text_width(size, t) / 2, -3000, size, 70, t);
         {   /* what the pattern is for */
-            const char *h = "FIT THE FRAME TO THE GLASS";
+            const char *h = line == L_TRENCH_W ? "WIDEN THE TRENCH TO TASTE" :
+                            line == L_BEAM ? "ROWS PARALLEL TO THE TOP LINE" : "FIT THE FRAME TO THE GLASS";
             vx_text(-vx_text_width(520, h) / 2, -4800, 520, 45, h);
+            if (line == L_BEAM) {
+                const char *h2 = "IF NOT: BUTTON 1, ADJUST ZERO";
+                vx_text(-vx_text_width(520, h2) / 2, -6000, 520, 45, h2);
+            }
         }
         return;
     }

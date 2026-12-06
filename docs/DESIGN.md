@@ -293,3 +293,48 @@ Teile weggelassen); "sachen fehlen"; Lauftext neu und sauber.
 - **Kommentare im Quelltext auf Englisch** (Vorgabe des Besitzers 2026-10-15), per Skript geprueft, dass sich
   dabei nur Kommentare aenderten (Code ohne Kommentare gehasht, vorher/nachher gleich; Ausnahme die fuenf
   Dateien des Layouts). Doku und Commits bleiben Deutsch.
+
+## Sechster Durchgang (2026-10-26): Nutzer-Feedback
+
+- **DEPTH SHADING in Stufen** 0..4 (OFF/LOW/MEDIUM/HIGH/FULL): depth_mix mischt jeden Faktor der Tiefenstufen
+  linear Richtung 256 (256 - (256 - f) * depth / 4). Kosten gleich FULL. cfgver 7: `depth 1` wird 4.
+- **Initialeneingabe, dritter Anlauf** (render.c, Kopf von s_entry): ALPHABET-Positionen in sb_map um die
+  Zielmitte entlang arcade-y mit s_entry_ky gestreckt (ENTRY_KY_V 416, ENTRY_KY_H 352), die Glyphen in ihren
+  Deltas um 256/ky ausgeglichen (sdy * ENTRY_G / ky); das Fadenkreuz wird als Ganzes mit seiner gestreckten
+  Mitte verschoben, nicht selbst gestreckt. Die Zeile des Spielers: Nummer aus UPDFLG ((UPDFLG - INITLS) / 3), Anker aus der Vereinigung ihrer
+  drei Tags (row_anchor). Gewaehlter Buchstabe (Farbe 7 im ALPHABET) Helligkeit x 2 bis 127. RF1 und HSZ
+  entfallen. Tabelle: s_row_slot[] je Zeile (Plaetze 0..ENTRY_TOP-1 und die des Spielers, in halben
+  Zeilenabstaenden), entry_rows_plan in sb_flush misst den Abstand der Zeilen 0 und 1 und die gemeinsame
+  x-Mitte; jede Zeile um ihre y-Mitte und diese x-Mitte mit ENTRY_ROW skaliert und in ihren Platz im Block
+  gesetzt (Abstand x ENTRY_ROW x ENTRY_ROW_GAP/256). Die Verschiebung nach unten (s_entry_dy) ist wieder raus.
+  Deckung geprueft mit festen Stellungen (entry_steer 0): Fadenkreuz ueber Z bzw. N waehlt Z bzw. N.
+- **INITIALS SIGHT = STEER** (input.c steer_axis): in den Phasen 0F/10 mit UPDFLG gueltig (main.c in_entry)
+  wird der normierte Ausschlag (-1024..1024) ueber STEER_DEAD 96 zu einem Tempo (linear 192/1024 plus
+  Quadrat / 2500, in 1/16), integriert und begrenzt; jede Eingabe beginnt in der Mitte. Nur das, was das Spiel
+  als Joch liest, aendert sich; der Kern bleibt bit-genau.
+- **Nachtrag (2026-10-26, Vorgaben des Besitzers):** INITIALS SIGHT Standard wieder CENTERS (entry_steer 0,
+  cfgver 8). Gewaehlter Buchstabe: alpha_hl_target sucht beim Oeffnen des ALPHABET-Tags im Display-Puffer die
+  JSRLs auf Tiefe 0 (A..Z, Unterstrich, RUB, END, bei Wahl eines Buchstabens die weisse Kopie: 34) und merkt
+  sich das Ziel der letzten; die rote Kopie mit demselben Ziel unter den ersten 27 wird nicht gezeichnet
+  (s_alpha_skip), alle nicht weissen Striche im ALPHABET mit ENTRY_DIM. SCREEN: BEAM CALIBRATION ruft
+  vx_beam_wizard (plat.c: uvm2_config_wizard; Host: leer), danach vx_input_hold; trench_pattern zeichnet fuenf
+  offene Querschnitte (Waende, Boden) um VANISH_Y mit den Laengslinien, x um off_x mit trench_w gestreckt.
+- BEAM CALIBRATION mit Referenz: menu.c beam_pattern (Linie oben, Linie links, vier Zeilen vx_text in
+  Geraeteeinheiten in der oberen Haelfte, weil die Feldliste des Wizards unten steht); vx_beam_wizard(figure)
+  ruft uvm2_config_wizard_with(figure). Der Wizard zeichnet bei ZERO und bei ASPECT/WIN X/WIN Y immer seine
+  eigenen Bilder, die Figur des Spiels nur bei den anderen Feldern (oder AUTO).
+
+## Browser-Fassung (2026-11-05)
+
+- `host/host_wasm.c`: v_directDraw32 -> Module.sw.line (JS), v_WaitRecal -> present + emscripten_sleep (Asyncify;
+  main.c behaelt seine Schleife, wie im sdk_host.c des Kits), v_readButtons/v_readJoystick1Analog -> Module.sw.*,
+  Ton ueber sw_host_audio_* (host_plat.c vx_audio_*) in einen Float32-Ring der Seite, Web Audio (32 kHz,
+  lineares Resampling, wenn der Kontext anders laeuft). vectrexinit setzt SW_SD=/sdcard, host_plat.c liest wie am PC
+  ueber stdio (MEMFS). Die Kostenschaetzung (vx_list_cycles) wie host_sdl.c.
+- Seite `host/wasm/index.html`: Canvas 720x900, Ausschnitt +-18000 x +-22500 wie der PC-Simulator; Tasten mit
+  Schnappschuss je Bild (ein Tipp unter 20 ms zaehlt einmal); Gamepad standard mapping (A B X Y = 1-4, Start = 3+4,
+  Trigger = 1/4); localStorage: sw.rom (Base64 des Zips, nur im Browser des Nutzers), sw.cfg, sw.nv (alle 25 Bilder
+  verglichen und gesichert, beim Laden nach /sdcard/config/ zurueck).
+- Makefile `wasm`: emcc als Python des emsdk auf emcc.py mit EM_CONFIG (mingw32-make und Git-Bash-Rezepte einigen
+  sich nicht auf eine PATH-Form); -sASYNCIFY, 1 MB Stack, 64 MB Speicher wachsend, MODULARIZE createStarWars,
+  INVOKE_RUN=0 (die Seite ruft callMain, wenn das ROM im Dateisystem liegt).

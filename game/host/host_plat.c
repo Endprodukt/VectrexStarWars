@@ -24,6 +24,9 @@ void vx_console_window(int32_t *wx, int32_t *wy, int32_t *aspect_q8)
     }
 }
 
+/* The kit's calibration screen exists only on the console. */
+void vx_beam_wizard(void (*figure)(void)) { (void)figure; }
+
 static void sd_path(const char *path, char *out, size_t n)
 {
     const char *root = getenv("SW_SD");

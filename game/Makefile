@@ -59,6 +59,39 @@ build/sw_cost.exe: $(GAME_SRCS) $(GAME_HDRS) host/host_cost.c host/host_plat.c $
 	$(HOST_CC) -O2 -std=gnu11 -w -DSW_HOST -DSW_COST -DUVM2_BENCH_NO_CORE1 -DUVM2_HOST -DUVM2_HZ=0 -DUVM2_CMD_CAPACITY=65536 $(INCS) -I$(UVM2_SDK) \
 	    $(GAME_SRCS) host/host_cost.c host/host_plat.c build/uvm2_draw_bench.c $(RUST_LIB) -o $@
 
+# ── Browser (WebAssembly) ───────────────────────────────────────────────────
+# The same game with host/host_wasm.c (the contract with Emscripten) and host/host_plat.c; the page host/wasm/index.html
+# is the tube, the controls, the sound and the "SD card" (ROM zip and config/ in the browser's storage). Needs the emsdk
+# (emcc 6.0.13 verified) under $(EMSDK). Result: build_wasm/ (index.html, starwars.js, starwars.wasm); serve the folder
+# over HTTP (e.g. `python -m http.server` in build_wasm), a .wasm does not load from file://.
+# HOME is C:\Users\... under mingw32-make; in C:/... form both make's wildcard and the sh recipe can use it. emcc is
+# started as the emsdk's own python on emcc.py with the emsdk's config: the emcc wrapper scripts need a PATH in
+# Windows form, which mingw32-make and the Git Bash recipes do not agree on (emcc: command not found / pylauncher:
+# python.exe not found).
+EMSDK        ?= $(subst \,/,$(HOME))/emsdk
+EMSDK_PYTHON := $(firstword $(wildcard $(EMSDK)/python/*/python.exe))
+EMCC         ?= $(if $(EMSDK_PYTHON),"$(EMSDK_PYTHON)" $(EMSDK)/upstream/emscripten/emcc.py,emcc)
+EMCC_ENV      = EM_CONFIG="$(EMSDK)/.emscripten"
+WASM_DIR    = build_wasm
+WASM_FLAGS  = -DSW_HOST -O2 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare $(INCS) $(DEBUG_DEFS)
+# Asyncify: v_WaitRecal sleeps until the next frame, main.c keeps its loop. Memory: the game's static fields plus the
+# 1 MB staging buffer for the zips (host_plat.c). callMain is called by the page once the ROM is in the file system.
+WASM_LD     = -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \
+              -sINITIAL_MEMORY=67108864 -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1 \
+              -sMODULARIZE=1 -sEXPORT_NAME=createStarWars -sEXPORTED_RUNTIME_METHODS=callMain,FS \
+              -sINVOKE_RUN=0 -sEXIT_RUNTIME=0 -sENVIRONMENT=web
+
+wasm: $(WASM_DIR)/starwars.js $(WASM_DIR)/index.html
+	@echo "=== Browser build OK: $(WASM_DIR)/ (serve over HTTP) ==="
+
+$(WASM_DIR)/starwars.js: $(GAME_SRCS) $(GAME_HDRS) host/host_wasm.c host/host_plat.c
+	mkdir -p $(WASM_DIR)
+	$(EMCC_ENV) $(EMCC) $(WASM_FLAGS) $(GAME_SRCS) host/host_wasm.c host/host_plat.c $(WASM_LD) -o $@
+
+$(WASM_DIR)/index.html: host/wasm/index.html
+	mkdir -p $(WASM_DIR)
+	cp $< $@
+
 # ── UVMC2 ───────────────────────────────────────────────────────────────────
 UVM2_NAME    = starwars
 UVM2_SRCS    = $(GAME_SRCS) src/vx/plat.c
@@ -103,6 +136,6 @@ sd: uvm2
 	@echo "=== SD card: $(SD_DIR)/ (copy the whole folder onto the card; roms/starwars.zip from the owner's MAME set) ==="
 
 clean:
-	rm -rf build build_uvm2 build_uvm2_300
+	rm -rf build build_uvm2 build_uvm2_300 build_wasm
 
-.PHONY: host cost sd clean
+.PHONY: host cost wasm sd clean

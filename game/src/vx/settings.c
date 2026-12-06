@@ -31,12 +31,12 @@ void vx_settings_apply_profile(vx_settings *s, int profile)
                                  * outlines (owner 2026-10-15: "the guns are missing" - they belong to the
                                  * picture; the full ones cost 11000 cycles, the outlines 5500) */
         s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_SIMPLE; s->shield = VX_SHIELD_BARS;
-        s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = 1;
+        s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = VX_DEPTH_FULL;
         s->hints = 0;           /* owner 2026-10-15: "unnecessary texts that cost a lot" */
         break;
     case VX_PROF_SMOOTH:        /* as steady as possible */
         s->stars = VX_STARS_QUARTER; s->plane = VX_PLANE_SIMPLE; s->shield = VX_SHIELD_BARS;
-        s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = 1;
+        s->attract = VX_ATTRACT_SHORT; s->budget = 1; s->trench = VX_TRENCH_SIMPLE; s->occl = 1; s->depth = VX_DEPTH_FULL;
         s->hints = 0;
         break;
     default:
@@ -56,7 +56,7 @@ void vx_settings_defaults(vx_settings *s)
      * requirement 2026-10-15: the whole tube, nothing cut off, the sight always on the glass)
      * fills the window, the objects keep the arcade proportions; HORIZONTAL: rotated, the plain
      * 4:3 picture along the long axis. */
-    s->cfgver = 6;
+    s->cfgver = 8;
     s->orient = VX_ORIENT_VERTICAL;
     s->pic[VX_ORIENT_VERTICAL].win_x = 0;
     s->pic[VX_ORIENT_VERTICAL].hud_sx = 1000;
@@ -67,6 +67,7 @@ void vx_settings_defaults(vx_settings *s)
     s->pic[VX_ORIENT_HORIZONTAL].hud_sx = 1000;
     s->pic[VX_ORIENT_HORIZONTAL].hud_sy = 1000;
     s->invert_y = 0;
+    s->entry_steer = 0;     /* the arcade's sight centres when released (owner 2026-10-26) */
     s->sens = 1000;
     s->pace = 1;
     s->hitbox = 1;          /* owner 2026-10-15: "the enemies' hit box a little larger, not much" */
@@ -89,7 +90,7 @@ static int fields(vx_settings *s, field *f)
     F("attract", attract, 0, VX_ATTRACT_N - 1);
     F("trench", trench, 0, VX_TRENCH_N - 1);
     F("occl", occl, 0, 1);
-    F("depth", depth, 0, 1);
+    F("depth", depth, 0, VX_DEPTH_FULL);
     F("budget", budget, 0, 1);
     F("hints", hints, 0, 1);
     F("bright", bright, 20, 127);
@@ -116,6 +117,7 @@ static int fields(vx_settings *s, field *f)
     F("trench_w", pic[0].trench_w, 0, 2000);
     F("htrench_w", pic[1].trench_w, 0, 2000);
     F("invert_y", invert_y, 0, 1);
+    F("entry_steer", entry_steer, 0, 1);
     F("sens", sens, 500, 2000);
     F("pace", pace, 0, 2);
     F("hitbox", hitbox, 0, 1);
@@ -187,6 +189,16 @@ int vx_settings_load_from(const char *path)
         vx_set.pic[VX_ORIENT_VERTICAL].trench_w = 1000;
         vx_set.pic[VX_ORIENT_HORIZONTAL].trench_w = 1150;
         vx_set.cfgver = 6;
+    }
+    /* cfgver < 7: depth was on/off, 1 meant the full levels */
+    if (vx_set.cfgver < 7) {
+        if (vx_set.depth) vx_set.depth = VX_DEPTH_FULL;
+        vx_set.cfgver = 7;
+    }
+    /* cfgver < 8: INITIALS SIGHT came with STAYS as the default for a day; it centres again */
+    if (vx_set.cfgver < 8) {
+        vx_set.entry_steer = 0;
+        vx_set.cfgver = 8;
     }
     /* A chosen profile determines the savings; only CUSTOM takes them individually. */
     if (vx_set.profile != VX_PROF_CUSTOM) vx_settings_apply_profile(&vx_set, vx_set.profile);

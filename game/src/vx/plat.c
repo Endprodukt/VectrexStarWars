@@ -38,6 +38,11 @@ int vx_file_write(const char *path, const uint8_t *src, uint32_t n)
     return uvm2_sd_write(path, src, n);
 }
 
+/* The kit's calibration screen, from the menu (SCREEN, BEAM CALIBRATION): its own frame loop
+ * until button 4, saves config/uvm2.cfg. `figure` (menu.c beam_pattern) is drawn for the fields
+ * other than ZERO and the screen shape; ZERO shows the kit's own text with reference lines. */
+void vx_beam_wizard(void (*figure)(void)) { uvm2_config_wizard_with(figure); }
+
 /* The ROM zips are read only at start-up: into PSRAM, through the UNCACHED alias
  * (uvm2_romzip.c: written through the normal window the data comes back
  * corrupted). 6 MB in, away from the command list (0) and the kit's romset

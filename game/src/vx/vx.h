@@ -34,6 +34,8 @@ enum { VX_PLANE_ALL, VX_PLANE_GUNS, VX_PLANE_NOSE, VX_PLANE_OFF, VX_PLANE_SIMPLE
 enum { VX_SHIELD_GAUGE, VX_SHIELD_NUMBER, VX_SHIELD_BARS, VX_SHIELD_N };
 enum { VX_ATTRACT_FULL, VX_ATTRACT_SHORT, VX_ATTRACT_N };
 enum { VX_TRENCH_FULL, VX_TRENCH_SIMPLE, VX_TRENCH_N };
+/* depth shading strength: 0 = off, VX_DEPTH_FULL = the full levels (render.c), in between mixed towards bright */
+enum { VX_DEPTH_OFF, VX_DEPTH_FULL = 4, VX_DEPTH_N };
 
 enum { VX_ORIENT_VERTICAL, VX_ORIENT_HORIZONTAL, VX_ORIENT_N };
 
@@ -59,7 +61,7 @@ typedef struct vx_settings {
     int32_t attract;        /* VX_ATTRACT_*: long text pages in attract mode shortened */
     int32_t trench;         /* VX_TRENCH_*: interior of distant wall panels and turrets dropped */
     int32_t occl;           /* 1: the force fields in the trench hide what lies behind them (render.c) */
-    int32_t depth;          /* 1: depth through brightness levels (objects by size, trench lines, stars) */
+    int32_t depth;          /* 0..VX_DEPTH_FULL: strength of depth through brightness (objects by size, trench lines, stars) */
     int32_t budget;         /* 1: a picture over the 50 Hz budget is trimmed by rank (render.c) */
     int32_t hints;          /* 1: the hint texts in flight (SHOOT FIREBALLS, USE THE FORCE, tower count ...) */
     int32_t bright;         /* brightness 40..127 (a stroke of normal arcade intensity) */
@@ -74,6 +76,8 @@ typedef struct vx_settings {
     vx_pic  pic[VX_ORIENT_N];
     /* controls */
     int32_t invert_y;       /* 1: stick forward = crosshair down (like the yoke and MAME); 0: up = up */
+    int32_t entry_steer;    /* 0: entering initials the stick sets the sight, released it centres (arcade, default);
+                             * 1: the stick MOVES the sight and it stays (input.c) */
     int32_t sens;           /* per mille deflection: 1000 = full stick travel is full yoke travel */
     /* game */
     int32_t pace;           /* steady_frames: 1 arcade pace, 2 always 20.5/s, 0 like the 6809 */
@@ -106,7 +110,8 @@ void vx_nvram_save_if_changed(sw_machine *m);
 uint32_t vx_now_ms(void);
 uint32_t vx_file_read(const char *path, uint8_t *dst, uint32_t max);    /* bytes, 0 = error */
 int      vx_file_write(const char *path, const uint8_t *src, uint32_t n); /* 1 = ok */
-uint8_t *vx_big_buffer(uint32_t bytes);  /* staging buffer for the ROM zips (PSRAM on the UVMC2) */
+uint8_t *vx_big_buffer(uint32_t bytes);
+void vx_beam_wizard(void (*figure)(void));  /* the kit's beam calibration screen with the game's figure; returns when left */  /* staging buffer for the ROM zips (PSRAM on the UVMC2) */
 int      vx_audio_init(void);           /* 1: there is an output (the UVMC2 jack) */
 int      vx_audio_space(void);          /* samples (32 kHz, mono) the output wants right now */
 void     vx_audio_write(const int16_t *s, int n);
@@ -136,6 +141,7 @@ typedef struct vx_input {
 extern vx_input vx_in;
 
 void vx_input_init(void);
+void vx_input_steer(int on);              /* 1 while entering initials with INITIALS SIGHT = STEER */
 void vx_input_frame(int learn, uint8_t game_mask);   /* once per frame; game_mask: buttons the game sees */
 void vx_input_hold(void);                /* lock the buttons until all are released */
 void vx_input_reset_cal(void);           /* RELEARN STICK: learn range and centre anew (3 s) */

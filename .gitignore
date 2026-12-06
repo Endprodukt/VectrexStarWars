@@ -6,3 +6,5 @@ game/build_uvm2/
 *.png
 *.um2
 game/build_uvm2_300/
+game/build_wasm/
+game/starwars_wasm.zip

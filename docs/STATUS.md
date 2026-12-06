@@ -70,6 +70,12 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
   darueber, die Laser beginnen an den Kanonenspitzen. Dafuer bildet der Strichpuffer erst am Bildende ab
   (render.c, Kopf). HORIZONTAL: das reine 4:3-Bild, gedreht, entlang der langen Achse des Fensters. Alte
   Einstellungsdateien (cfgver < 4) werden beim Laden auf die neuen Werte gesetzt.
+- **Browser-Fassung (WebAssembly, 2026-11-05)**: dieselben Quellen mit `host/host_wasm.c` (der Vertrag des Kits mit
+  Emscripten, Asyncify in v_WaitRecal) und `host/host_plat.c`; die Seite `host/wasm/index.html` ist Roehre (Canvas
+  mit Phosphor), Knueppel (Tastatur wie der PC-Simulator, Gamepad), Ton (32 kHz ueber Web Audio, Start erst nach
+  Klick oder Taste, wie Browser es verlangen) und SD-Karte (ROM-Zip und config/ im localStorage, einmal waehlen).
+  Geprueft im eingebauten Browser: 50,0 Bilder/s, Menue, Spielstart, Speichern und Wiederherstellen der
+  Einstellungen. 404 KB .wasm. Tastendruecke kuerzer als ein Bild werden festgehalten (Schnappschuss je Bild).
 - Kommentare im Quelltext sind Englisch (Vorgabe 2026-10-15); Doku und Commits Deutsch.
 - Schild als **Striche** (SHIELD = BARS, Standard): je Schild ein senkrechter Strich oben in der Mitte.
 - Profile ARCADE / BALANCED (Standard) / SMOOTH / CUSTOM; einzeln: Sterne, Nase+Kanonen, Schild als Zahl,
@@ -81,20 +87,47 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 - **Tiefe durch Helligkeit** (DEPTH SHADING): Objekte in drei Stufen nach ihrer Groesse auf dem Schirm im
   vorigen Bild (nah = hell), die langen Grabenlinien in drei Stuecken zum Fluchtpunkt hin dunkler, Sterne
   gedimmt; die Catwalks stuft das Spiel selbst ab. Kostet rund 10 % (Z-Wechsel, geteilte Linien).
+  Staerke in fuenf Stufen OFF/LOW/MEDIUM/HIGH/FULL (Nutzerwunsch 2026-10-26: auf dunklen Roehren waren die
+  Tuerme in Welle 2 kaum zu sehen); die Zwischenstufen mischen die Abdunklung linear Richtung voll hell, FULL
+  ist das alte ON (cfgver 7 migriert `depth 1` nach 4).
 - Farbe 0 (schwarz am Automaten) ist unsichtbar: zerstoerte Bunker und Turmspitzen verschwinden.
 - Feuerbaelle der Gegner: jeder zweite Strich, anderthalbmal so hell, nie gedimmt. Punkte (Sterne, Muster auf
   dem Todesstern) als Striche von 64 Einheiten, damit sie auf der Roehre sicher leuchten; auf dem Todesstern
   nur jeder zweite. Das Budget laesst keine Sterne mehr weg (sie blinkten sonst), nur noch Truemmer;
   BALANCED hat ein Viertel der Sterne.
-- Initialeneingabe neu gesetzt (ATTRACT SHORT): nur der Buchstabenrahmen (1,4-fach, Buchstaben 1,9-fach), die
-  Zeile des Spielers (1,5-fach), die Ueberschriften PRINCESS LEIA'S REBEL FORCE und SHOOT YOUR INITIALS und
-  das Fadenkreuz; die anderen drei Meldungen und die anderen Zeilen fallen weg: 70k -> 26,7k Zyklen (Max 29,2k,
-  kein Bild ueber 30k; am Limit: flackert es doch, zuerst REBEL FORCE wieder weg, render.c SW_MS_RF1). Graben: Striche unter 3 Einheiten an Paneelen weg (war 2).
+- Initialeneingabe neu gesetzt (ATTRACT SHORT): der Buchstabenrahmen (1,4-fach, Buchstaben 1,9-fach), darin
+  die ersten drei Plaetze und die Zeile des Spielers als Block (1,5-fach) und das Fadenkreuz; alle Meldungen und
+  die uebrigen Zeilen fallen weg. **Dritter Anlauf (2026-10-26, Nutzer-Feedback: "cluttered and hard to select the
+  letters", "some text fades in and out")**:
+  - Rahmen entlang der kurzen Seite (A-I, V-Z) gestreckt (VERTICAL 1,63, HORIZONTAL 1,38), die Buchstaben selbst
+    nicht; vorher beruehrten sie sich. Rahmen, Zeile und Fadenkreuz ein Stueck weg von der Ueberschrift.
+  - Alle Buchstaben gedimmt (ENTRY_DIM 150/256), der gewaehlte (am Automaten weiss statt rot) normal hell und
+    nur EINMAL gezeichnet: die rote Kopie darunter faellt weg, doppelt gezeichnet sah er doppelt aus
+    (Vorgabe des Besitzers 2026-10-26, ersetzt "doppelt so hell" vom selben Tag).
+  - Plaetze 1-3 und die eigene Zeile (Vorgabe des Besitzers: "mindestens 3 Highscores und unsere Eingabe"):
+    als Block mittig im Rahmen, die eigene Zeile ab Platz 5 mit anderthalbfachem Abstand darunter. Dafuer faellt
+    auch SHOOT YOUR INITIALS weg (mit Ueberschrift bis 35k in HORIZONTAL); Rahmen wieder mittig.
+  - Zeile des Spielers um ihre gemeinsame Mitte vergroessert (Nummer, Initialen, Punktzahl liefen ineinander)
+    und per Nummer statt Farbe erkannt: die aktuelle Initiale blinkt nicht mehr ganz an und aus.
+  - INITIALS SIGHT (CONTROLS): Standard CENTERS wie am Automaten (Knueppel stellt das Fadenkreuz, losgelassen
+    zentriert es sich; Vorgabe des Besitzers 2026-10-26); STAYS: der Ausschlag ist ein Tempo, losgelassen bleibt
+    es stehen. cfgver 8 setzt alte Dateien auf CENTERS.
+  - PRINCESS LEIA'S REBEL FORCE faellt weg (HORIZONTAL lag mit dem breiteren Rahmen knapp ueber 30k).
+  - Kosten mit vier Zeilen: 23,8-26,7k (VERTICAL), 26,0-29,3k (HORIZONTAL) im Mittel; nur die drei
+    Uebergangsbilder darueber. Vorher (nur eigene Zeile, zwei Ueberschriften) 26,5k / 29,9k. Graben: Striche unter 3 Einheiten an Paneelen weg (war 2).
+- SCREEN: **BEAM CALIBRATION** oeffnet den Kalibrier-Wizard des Kits (uvm2_config_wizard; ZERO stellt
+  schiefen Text gerade, TAIL schliesst Formen, SCALE Groesse; speichert config/uvm2.cfg fuer alle Spiele, Knopf 4
+  zurueck). Vorher nur mit 2+3 beim Start erreichbar (Nutzer-Feedback 2026-10-26). Die Zeile zeigt eine
+  Referenz (Vorgabe des Besitzers): lange gerade Linie oben und links, darunter vier Zeilen in der Spielschrift,
+  wie das Spiel sie zeichnet; Hinweis "ROWS PARALLEL TO THE TOP LINE / IF NOT: BUTTON 1, ADJUST ZERO". Dasselbe
+  Bild bekommt der Wizard als Figur des Spiels (uvm2_config_wizard_with) fuer TAIL/SCALE/BRIGHT; bei ZERO zeigt
+  er seine eigene Textprobe mit Referenzlinien in der SDK-Schrift. **TRENCH WIDTH** zeigt statt
+  des Kreises einen Graben (Querschnitte zum Fluchtpunkt), gestreckt wie im Spiel.
 - RELEARN STICK ist ein Durchgang von 3 s mit Anzeige (Knueppel in alle Richtungen, dann loslassen), die
   Seite CONTROLS zeigt Mitte und Reichweite.
 - Knueppel selbstkalibrierend, INVERT Y unter CONTROLS; Menue Knopf 1 im Attract / Knoepfe 3+4.
 - SD-Karte = Ordner `sdcard/` (der eine Ort): `Star Wars.um2` (150 MHz) und `Star Wars 300.um2`, roms/, config/.
-  Image 496 KB von 520; Kommandoliste 12288.
+  Image 502 KB von 520 (2026-10-26); Kommandoliste 12288.
 
 ## Messwerte (host_cost.c, BALANCED, VERTICAL; 30000 Zyklen = 50 Hz)
 
@@ -107,7 +140,7 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 | Weltraum (20) | 27k (22k ohne Kanonen) | 42k | 40 % |
 | Oberflaeche (26) | 27k (21k) | 42k | 14 % |
 | Graben Welle 1 (30) | 30k (27k) | 44k | 49 % |
-| Initialen (0F/10) | 26,7k | 29k | 0 |
+| Initialen (0F/10), 3 oder 4 Zeilen | 23,8-26,7k (HORIZONTAL bis 29,3k) | 34k (nur Uebergang) | 3 Bilder |
 
 ## Bekannte Grenzen und offene Fragen
 
@@ -125,11 +158,21 @@ Architektur und Messwerte: [DESIGN.md](DESIGN.md), weitermachen: [RESUME.md](RES
 - Ob die Punkte (64 Einheiten) auf der Roehre jetzt stehen, ist am Geraet zu pruefen; wenn nicht, DOT_LEN
   in render.c erhoehen.
 - Keine Zwischenbilder.
+- Browser: Ton ueber ScriptProcessorNode (veraltet, laeuft ueberall; AudioWorklet waere der Ersatz), 80 ms Vorlauf;
+  ob der Ton im Browser kratzt, ist nicht gehoert (kein Lautsprecher im Test). Asyncify kostet Rechenzeit, am PC
+  trotzdem 50 Bilder/s. Nur ueber HTTP (file:// laedt kein .wasm). Bildlage HORIZONTAL dreht wie am PC im Hochformat.
 - Ungeklaert: Nachricht "84" des Besitzers.
+- Nutzer-Feedback 2026-10-26, noch offen: Ton "at times scratchy" (nicht nachgestellt; Takt der Soundplatine
+  unter Last pruefen, sound_wait/Audio-Puffer in main.c). Text gerade stellen: SCREEN, BEAM CALIBRATION, dort
+  ZERO (Kit docs/12); ob das auf den driftenden Konsolen des Nutzers reicht, ist offen (neg_rate_x/y gibt es
+  nur in der Datei).
+- Initialeneingabe (Tabelle, Dimmung, CENTERS/STAYS), Grabenvorschau und der Wizard aus dem Menue am Geraet
+  noch nicht gespielt; der Wizard laeuft im Simulator nicht (Stub).
 
 ## Aufgaben
 
-1. Am Geraet: Bildrate (HUD F), Catwalks, Bunker, Explosion, Ton.
+1. Am Geraet: Bildrate (HUD F), Catwalks, Bunker, Explosion, Ton, Initialeneingabe (STEER), DEPTH-Stufen.
+1a. Kratzender Ton (Nutzer-Feedback 2026-10-26) nachstellen.
 2. Graben weiter: Catwalk-Modell einfacher, Paneele nach Entfernung.
 3. Ton ueber den Vectrex-Lautsprecher (uvm2_smp) als Einstellung.
 4. Zwischenbilder (optional).

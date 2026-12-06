@@ -67,6 +67,31 @@ static uint8_t to_adc(int a)
     return (uint8_t)(v < 1 ? 1 : (v > 255 ? 255 : v));
 }
 
+/* Entering initials (setting INITIALS SIGHT = STEER, user feedback 2026-10-26: "hard to select
+ * the letters"): the arcade yoke SETS the sight's position, and a Vectrex stick has a short,
+ * springy travel, so a letter away from the centre had to be held steady while firing. Here the
+ * stick MOVES the sight instead: its deflection beyond STEER_DEAD is a speed, released the sight
+ * stays where it is. Linear plus square: small deflections creep letter by letter, a full one
+ * crosses the frame in about a second. Only what the game reads as the yoke changes. */
+#define STEER_DEAD 96           /* of 1024 */
+#define STEER_LIN  192          /* 1/16 units per frame at full deflection, linear part (x 1/1024) */
+#define STEER_SQ   2500         /* square part: a^2 / STEER_SQ in 1/16 units */
+static int s_steer, s_steer_on, s_sx, s_sy;     /* s_sx/s_sy: the position in 1/16 of the -1024..1024 range */
+void vx_input_steer(int on) { s_steer = on; }
+
+static int steer_axis(int a, int *pos)
+{
+    int m = a < 0 ? -a : a;
+    if (m > STEER_DEAD) {
+        m -= STEER_DEAD;
+        int v = m * STEER_LIN / 1024 + m * m / STEER_SQ;
+        *pos += a < 0 ? -v : v;
+        if (*pos > 1024 * 16) *pos = 1024 * 16;
+        if (*pos < -1024 * 16) *pos = -1024 * 16;
+    }
+    return *pos / 16;
+}
+
 /* After the menu: no button counts until all are released (otherwise the button
  * that closed the menu would immediately start a game). */
 static int s_hold;
@@ -121,6 +146,13 @@ void vx_input_frame(int learn, uint8_t game_mask)
         ay = ay * vx_set.sens / 1000;
         ax = ax > 1024 ? 1024 : (ax < -1024 ? -1024 : ax);
         ay = ay > 1024 ? 1024 : (ay < -1024 ? -1024 : ay);
+    }
+    if (s_steer) {
+        if (!s_steer_on) { s_steer_on = 1; s_sx = s_sy = 0; }      /* each entry starts in the middle */
+        ax = steer_axis(ax, &s_sx);
+        ay = steer_axis(ay, &s_sy);
+    } else {
+        s_steer_on = 0;
     }
     vx_in.ax = (int16_t)ax;
     vx_in.ay = (int16_t)ay;

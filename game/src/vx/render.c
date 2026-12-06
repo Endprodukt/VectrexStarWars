@@ -373,6 +373,32 @@ static int s_entry;
 #define ENTRY_EDGE 1400         /* deflection units: the sight's centre stays this far inside the frame */
 #define ENTRY_CY  (-66 * 256)   /* x256: the centre of the frame of letters in the arcade picture (measured 2026-10-15); the
                                  * fixed anchor of the frame and the sight, moved to the picture centre */
+/* The frame's short side (A..I, V..Z; arcade y) is stretched by ENTRY_KY more than its long side:
+ * scaled evenly the letters of the columns touched (user feedback 2026-10-26: "cluttered and hard
+ * to select the letters"). Only the positions: the glyphs are compensated in their deltas, the
+ * sight is moved as a whole. VERTICAL has room below the frame, HORIZONTAL less. */
+#define ENTRY_KY_V 416
+#define ENTRY_KY_H 352
+static int s_entry_ky;          /* 1/256, ENTRY_KY_* of the current picture */
+static int s_entry_row;         /* the player's row of the table (0..9), -1: none */
+/* The chosen letter: the game draws the frame red and then the chosen letter once more in
+ * white over it. Double-drawn it looked doubled on the tube, so the red copy under it is left
+ * out, and the frame is dimmed instead: the chosen letter stands out by being the one at
+ * normal brightness (owner 2026-10-26). s_hl_target: the glyph routine of the white copy
+ * (pre-scan of the ALPHABET section), 0: none. */
+#define ENTRY_DIM 150           /* 1/256: the letters not chosen */
+#define ALPHA_GLYPHS 27         /* A..Z and the blank (underline): the ones that can be chosen */
+static unsigned s_hl_target, s_alpha_n;
+static int s_alpha_skip;        /* inside the red copy of the chosen glyph */
+/* While entering, the top ENTRY_TOP rows and the player's row are shown as one block in the
+ * frame (owner 2026-10-26: "at least the top 3 and our entry"); the player's row, when lower,
+ * stands a little apart below them. Slots in half row spacings. */
+#define ENTRY_TOP 3
+#define ENTRY_ROW_GAP 448       /* 1/256: row spacing beyond the arcade's (scaled by ENTRY_ROW the rows touched) */
+static int8_t s_row_slot[10];   /* -1: not shown; otherwise position in the block, half spacings from the top */
+static int s_row_span;          /* half spacings from the first to the last slot */
+static int32_t s_row_gap;       /* deflection units per half spacing (this frame), 0: no plan */
+static int32_t s_row_cx;        /* deflection units: the common x centre of the rows (unscaled) */
 static int phase_entry(void);
 static unsigned s_shot_n;       /* strokes of the current fireball */
 static unsigned s_dot_n;        /* dots of the current tag */
@@ -399,6 +425,10 @@ static int depth_factor(void)
     }
 }
 
+/* The setting's strength (1..VX_DEPTH_FULL) mixes a level towards full brightness: on dim tubes
+ * the far levels can vanish (user request 2026-10-26), the full levels are VX_DEPTH_FULL. */
+static int depth_mix(int f) { return 256 - (256 - f) * s_depth / VX_DEPTH_FULL; }
+
 static void stroke_raw(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b);
 
 static void stroke(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
@@ -413,11 +443,11 @@ static void stroke(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int b)
             const int32_t ax = nx + (fx - nx) / 3, ay = ny + (fy - ny) / 3;
             const int32_t bx = nx + (fx - nx) * 2 / 3, by = ny + (fy - ny) * 2 / 3;
             stroke_raw(nx, ny, ax, ay, b);
-            stroke_raw(ax, ay, bx, by, b * DEPTH_MID >> 8);
-            stroke_raw(bx, by, fx, fy, b * DEPTH_FAR >> 8);
+            stroke_raw(ax, ay, bx, by, b * depth_mix(DEPTH_MID) >> 8);
+            stroke_raw(bx, by, fx, fy, b * depth_mix(DEPTH_FAR) >> 8);
             return;
         }
-        b = b * depth_factor() >> 8;
+        b = b * depth_mix(depth_factor()) >> 8;
     }
     /* Enemy fireballs (52 strokes per ball): every second stroke, but twice as bright (owner
      * 2026-10-14: "a little less detail, but clearly brighter"; 2026-10-15: "the shot does not
@@ -486,6 +516,27 @@ static int logo_anchor(int32_t *ax, int32_t *ay)
     return 1;
 }
 
+/* The centre of the player's row of the table while entering initials (x256): the union of
+ * its three tags (HISCORE row*4 + 0 initials, 1 number, 2 score). Each scaled about its own
+ * centre, the enlarged pieces ran into each other (initials over the period and the score,
+ * 2026-10-26). 0: not drawn. */
+static int row_anchor(int row, int32_t *ax, int32_t *ay)
+{
+    int16_t x0 = 32767, y0 = 32767, x1 = -32768, y1 = -32768;
+    for (unsigned k = 0; k <= 2; k++) {
+        const bt_ent *e = bt_lookup(SW_TAG(SW_TAG_HISCORE, (unsigned)row * 4u + k));
+        if (!e || e->bx1 < e->bx0) continue;
+        if (e->bx0 < x0) x0 = e->bx0;
+        if (e->by0 < y0) y0 = e->by0;
+        if (e->bx1 > x1) x1 = e->bx1;
+        if (e->by1 > y1) y1 = e->by1;
+    }
+    if (x1 < x0) return 0;
+    *ax = ((int32_t)x0 + x1) * 2;
+    *ay = ((int32_t)y0 + y1) * 2;
+    return 1;
+}
+
 /* One buffered stroke onto the tube (deflection units, in place): the object around its
  * anchor or the line by position; then a dot gets its length, and the entry screen its
  * transform. */
@@ -548,11 +599,23 @@ static void sb_map(sstroke *s)
         map_pos(0, 0, 0, &tx, &ty);             /* where the frame's centre goes */
         map_pos(0, ENTRY_CY, 0, &cx, &cy);      /* where it is */
         if (sec == SW_TAG_HISCORE) {
+            /* each shown row about its own centre (y) and the common one (x), stacked in its
+             * slot of the block, the block centred in the frame */
+            const unsigned row = ref ? (unsigned)(ref->tag & 0x3ff) >> 2 : 10u;
             k = ENTRY_ROW;
-            if (bt_anchor(ref, sec, &ax, &ay)) { map_pos(ax, ay, 0, &cx, &cy); tx = cx; ty = cy; }
+            if (row < 10 && s_row_slot[row] >= 0 && s_row_gap && row_anchor((int)row, &ax, &ay)) {
+                map_pos(ax, ay, 0, &cx, &cy);
+                cx = s_row_cx;
+                ty += (s_row_span - 2 * s_row_slot[row]) * s_row_gap / 2;
+            } else {
+                k = 256; cx = tx; cy = ty;     /* not planned (first frame): left where it is */
+            }
         }
         a = tx + ((a - cx) * k >> 8); d = tx + ((d - cx) * k >> 8);
         c = ty + ((c - cy) * k >> 8); e = ty + ((e - cy) * k >> 8);
+        if (sec == SW_TAG_ALPHABET) {           /* the short side longer (glyph deltas compensated) */
+            c = ty + ((c - ty) * s_entry_ky >> 8); e = ty + ((e - ty) * s_entry_ky >> 8);
+        }
         if (sec == SW_TAG_SITE && ref && bt_anchor(ref, sec, &ax, &ay)) {
             /* the sight reaches ENTRY_P times farther than the frame: held at the edge of the
              * picture, as the arcade's monitor edge holds it ("the cursor can leave the picture") */
@@ -560,7 +623,7 @@ static void sb_map(sstroke *s)
             map_obj(ax, ay, 0, ENTRY_CY, 0, 0, &sx, &sy);
             sx = tx + ((sx - cx) * k >> 8); sy = ty + ((sy - cy) * k >> 8);
             const vx_pic *p = vx_cur_pic();
-            nx = sx; ny = sy;
+            nx = sx; ny = ty + ((sy - ty) * s_entry_ky >> 8);  /* its centre goes with the stretched frame */
             if (nx < p->off_x - s_size_x + ENTRY_EDGE) nx = p->off_x - s_size_x + ENTRY_EDGE;
             if (nx > p->off_x + s_size_x - ENTRY_EDGE) nx = p->off_x + s_size_x - ENTRY_EDGE;
             if (ny < p->off_y - s_size_y + ENTRY_EDGE) ny = p->off_y - s_size_y + ENTRY_EDGE;
@@ -1063,8 +1126,22 @@ static int wedge_inside(const wedge *w, int32_t ax, int32_t ay, int32_t bx, int3
     return 1;
 }
 
+/* The block of rows (s_row_slot) from the boxes of this frame: the common x centre and the
+ * row spacing of the arcade table (rows 0 and 1), both mapped. */
+static void entry_rows_plan(void)
+{
+    int32_t ax0, ay0, ax1, ay1, x0, y0, x1, y1;
+    s_row_gap = 0;
+    if (!row_anchor(0, &ax0, &ay0) || !row_anchor(1, &ax1, &ay1)) return;
+    map_pos(ax0, ay0, 0, &x0, &y0);
+    map_pos(ax1, ay1, 0, &x1, &y1);
+    s_row_cx = x0;
+    s_row_gap = ((y0 > y1 ? y0 - y1 : y1 - y0) * ENTRY_ROW >> 8) * ENTRY_ROW_GAP >> 9;
+}
+
 static void sb_flush(void)
 {
+    if (s_entry) entry_rows_plan();
     /* 1. mapping onto the tube; the corners of the force fields are collected on the way */
     for (int i = 0; i < s_wg_n; i++) s_wg[i].n = 0;
     for (int i = 0; i < s_sb_n; i++) {
@@ -1238,9 +1315,11 @@ static int tag_hidden(unsigned tag, int *hud)
          * START are not drawn; crawl_draw draws them as a crawl */
         if (phase_ins() && sec == SW_TAG_MESS && (key >= SW_MS_FLI && key <= SW_MS_FLZ + 4)) return 1;
         if (phase_ins() && sec == SW_TAG_MESS && key == SW_MS_STR) return 1;
-        /* the messages of the initials entry except the heading SHOOT YOUR INITIALS (HSZ;
-         * owner 2026-10-15: "a heading would be nice") */
-        if (phase_entry() && sec == SW_TAG_MESS && key != SW_MS_HSZ && key != SW_MS_RF1) return 1;
+        /* the messages of the initials entry. PRINCESS LEIA'S REBEL FORCE (RF1) went on 2026-10-26
+         * (the page was "cluttered"); the heading SHOOT YOUR INITIALS (HSZ, kept since 2026-10-15)
+         * the same day, for the top three rows of the table (owner: "at least the top 3 and our
+         * entry"): with it the page stood over the budget (up to 35k in HORIZONTAL) */
+        if (phase_entry() && sec == SW_TAG_MESS) return 1;
         if (sec == SW_TAG_SPMESS) return 1;         /* the crawl comes from crawl_draw */
         if (phase_banner() && s_logo_q >= 0) {      /* the crawl runs: no stars, the logo goes with it */
             if (sec == SW_TAG_STAR) return 1;
@@ -1491,6 +1570,24 @@ static void crawl_draw(const sw_machine *m)
     s_sec = SW_TAG_NONE;
 }
 
+/* The glyph of the chosen letter, from the ALPHABET section starting at pc: its depth-0 JSRLs
+ * are A..Z, the underline, R U B, E N D and, when a letter (not RUB/END) is chosen, that glyph
+ * once more in white: 34 then, the last one is it. */
+static unsigned alpha_hl_target(const sw_machine *m, unsigned pc, unsigned tag)
+{
+    unsigned last = 0, n = 0;
+    for (int ops = 0; ops < 1000 && pc + 1u < SW_AVG_SPACE_SIZE && pc < 0x3000u; ops++) {
+        if (m->vgtag[pc >> 1] != tag) break;
+        const unsigned w = vg_word(m, pc);
+        pc += 2;
+        const unsigned op = w >> 13;
+        if (op == 0) pc += 2;                       /* VCTR: two words */
+        else if (op == 1 || op == 7) break;         /* HALT, JMPL */
+        else if (op == 5) { last = (w & 0x1fff) << 1; n++; }
+    }
+    return n == ALPHA_GLYPHS + 7 ? last : 0;
+}
+
 void vx_render_frame(const sw_machine *m)
 {
     memset(&vx_rstats, 0, sizeof vx_rstats);
@@ -1529,6 +1626,23 @@ void vx_render_frame(const sw_machine *m)
     s_fit = !((s_phase >= SW_PHSBGN && s_phase <= SW_PHSB0D + 1) || (s_phase >= SW_PHSDX1 && s_phase <= SW_PHSDX3 + 1));
     page_scan(m);
     s_entry = s_short && phase_entry();
+    s_entry_ky = vx_set.orient == VX_ORIENT_HORIZONTAL ? ENTRY_KY_H : ENTRY_KY_V;
+    {
+        /* The player's row by number (UPDFLG points at its initials), no longer by its colour: the
+         * initial being entered flashes in the phase colour every other round, and with only the
+         * white strokes shown it went fully on and off ("some text fades in and out", 2026-10-26).
+         * The row stays steady; the underlines show the place. */
+        const unsigned u = (unsigned)RAM8((sw_machine *)m, SW_UPDFLG) << 8 | RAM8((sw_machine *)m, SW_UPDFLG + 1);
+        s_entry_row = (u & 0x8000u) || u < SW_INITLS || u >= SW_INITLS + 30u ? -1 : (int)(u - SW_INITLS) / 3;
+        for (int r = 0; r < 10; r++) s_row_slot[r] = (int8_t)(r < ENTRY_TOP ? 2 * r : -1);
+        s_row_span = 2 * (ENTRY_TOP - 1);
+        if (s_entry_row >= ENTRY_TOP) {
+            /* right below when it follows on, otherwise one and a half spacings apart */
+            s_row_span += s_entry_row == ENTRY_TOP ? 2 : 3;
+            s_row_slot[s_entry_row] = (int8_t)s_row_span;
+        }
+        s_row_gap = 0;
+    }
     if (s_short) crawl_setup(m);
     else { s_cl_n = 0; s_cr_u = -1; s_logo_q = -1; s_logo_f = 256; }
     map_setup();
@@ -1546,6 +1660,7 @@ void vx_render_frame(const sw_machine *m)
                 s_dot_n = 0;
                 if (t == SW_TAG(SW_TAG_SCORE, 0) && !hidden) s_hud_seen = 1;
                 if (t == SW_TAG(SW_TAG_DSTAR, 4)) xp_plan(m, pc, t);
+                if (t == SW_TAG(SW_TAG_ALPHABET, 0)) { s_hl_target = s_entry ? alpha_hl_target(m, pc, t) : 0; s_alpha_n = 0; s_alpha_skip = 0; }
                 bt_open(tag);
                 if (s_bt_cur && s_bt_cur->drop) hidden = 1;
 #ifdef SW_HOST
@@ -1590,6 +1705,10 @@ void vx_render_frame(const sw_machine *m)
                 continue;
             }
             if (depth == 0 && s_sec == SW_TAG_PLANE) { s_rt_addr = target; s_rt_i = 0; }
+            if (depth == 0 && s_sec == SW_TAG_ALPHABET && s_hl_target) {
+                s_alpha_skip = s_alpha_n < ALPHA_GLYPHS && target == s_hl_target;   /* the red copy of the chosen one */
+                s_alpha_n++;
+            }
             stack[sp & 3] = pc;
             sp++;
             pc = target;
@@ -1600,15 +1719,17 @@ void vx_render_frame(const sw_machine *m)
             sp--;
             pc = stack[sp & 3];
             if (depth) depth--;
+            if (!depth) s_alpha_skip = 0;
             continue;
         default:    /* JMPL */
             pc = (w & 0x1fff) << 1;
             continue;
         }
         int32_t sdx = scaled(&s, dx), sdy = scaled(&s, dy);
-        if (s_entry && s_sec == SW_TAG_ALPHABET && depth) { sdx = sdx * ENTRY_G >> 8; sdy = sdy * ENTRY_G >> 8; }
+        if (s_entry && s_sec == SW_TAG_ALPHABET && depth) { sdx = sdx * ENTRY_G >> 8; sdy = sdy * ENTRY_G / s_entry_ky; }
         int32_t nx = s.x + sdx, ny = s.y + sdy;
-        if (s_entry && s_sec == SW_TAG_HISCORE && s.color != 7) zz = 0;   /* only the player's row (white) */
+        if (s_entry && s_sec == SW_TAG_HISCORE && ((s_key >> 2) >= 10 || s_row_slot[s_key >> 2] < 0)) zz = 0;   /* top rows and the player's */
+        if (s_alpha_skip && s_sec == SW_TAG_ALPHABET && depth) zz = 0;
         /* Colour 0 is black on the arcade's colour monitor, so invisible: that is how the game
          * keeps drawing destroyed bunkers and tower tops (gdview, VGCOFF). Trench simple: on
          * wall panels and turrets (not the force fields) whatever is shorter than TRENCH_MIN is
@@ -1622,7 +1743,11 @@ void vx_render_frame(const sw_machine *m)
                 const int32_t lim = (s_key >> 1) == 2 ? TURRET_MIN : TRENCH_MIN;
                 if (ax < lim && ay < lim) { keep = 0; vx_rstats.skipped++; }
             }
-            if (keep) stroke(s.x, s.y, nx, ny, bright_of(s_zz_flat ? 7 : zz, s.lum));
+            if (keep) {
+                int b = bright_of(s_zz_flat ? 7 : zz, s.lum);
+                if (s_entry && s_sec == SW_TAG_ALPHABET && s.color != 7) b = b * ENTRY_DIM >> 8;   /* all but the chosen one */
+                stroke(s.x, s.y, nx, ny, b);
+            }
         }
         s.x = nx;
         s.y = ny;

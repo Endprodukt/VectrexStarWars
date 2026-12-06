@@ -18,6 +18,12 @@ mingw32-make host cost uvm2 < /dev/null
 
 Simulator: `build/sw_host.exe` (Tasten: Pfeile, Y/Z/Leer = Knopf 1, X, C, V = 2-4, M = 3+4; F2 Foto).
 
+Browser (WebAssembly, `mingw32-make wasm`, emsdk unter `C:/Users/ocare/emsdk`, emcc 6.0.13): `build_wasm/` per HTTP
+ausliefern (`python -m http.server 8765 --directory game/build_wasm`), die Seite fragt einmal nach starwars.zip und
+behaelt ROM und config/ im localStorage des Browsers. ROM NIE nach build_wasm/ kopieren und ausliefern (zum Testen im
+eingebauten Browser lag es kurz dort; `.claude/launch.json` startet den Server). Weitergabe: `game/starwars_wasm.zip`
+(index.html, starwars.js, starwars.wasm; gitignored, neu packen).
+
 Ohne Fenster (Fotos nach `../shots/`, gitignored):
 ```
 SW_HEADLESS=1 SW_NOSAVE=1 SW_LAST=2500 SW_FRAMES=300,1100 SW_OUT=../shots/a ./build/sw_host.exe
@@ -44,8 +50,10 @@ Schrift), `SW_MODELDUMP=id,...` (Objektmodelle), `SW_FORCEPHASE=bild,phase` (z. 
 Todessterns im Flug), `SW_FORCERAM=bild,adresse,wert` (z. B. `2560,0x4B15,4`: Welle 4 vor dem Graben, dann
 kommen Catwalks), `SW_SORT=0..5` (nur sw_cost: Sortier-Experimente; der Renderer sortiert selbst),
 `SW_WAV=datei` (Ton mitschreiben), `SW_MESSDUMP=1` (alle Meldungstexte mit Nummer). Initialeneingabe im
-Simulator: `SW_FORCERAM=6500,0x485C,0x99` mit dem Spielskript, Phase 10 ab Bild ~7382; eigene Eingaben hinten
-anhaengen (`;7390-7600:jx=0,jy=-70`), der letzte passende Eintrag gilt.
+Simulator: `SW_FORCERAM=6500,0x485C,0x99` mit dem Spielskript, Phase 10 ab Bild ~9300 (Stand 2026-10-26); eigene
+Eingaben hinten anhaengen (`;9300-9330:jy=-100;9350-9352:b=1`), der letzte passende Eintrag gilt. Standard
+INITIALS SIGHT = CENTERS (Stellung = Ort); mit `SW_SET="entry_steer 1"` ist der Ausschlag ein Tempo.
+Eigene Zeile weiter unten in der Tabelle: `SW_FORCERAM=6500,0x485D,0x60` (Platz 7).
 
 ## Auf die Karte
 
